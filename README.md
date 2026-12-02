@@ -20,6 +20,14 @@ That puts the skills in your project for Claude Code and Codex. `--scope global`
 
 To see the skills and their example prompts, run `npx astack-skills@latest list --json`. To preview an install, add `--dry-run` to the install command. With `--json`, the CLI writes successful results to stdout and errors to stderr. A failed command exits with a nonzero status.
 
+Before upgrading, compare the installed copies with the published package without changing any files:
+
+```sh
+npx astack-skills@latest status --agent all
+```
+
+Each skill is marked `missing`, `matching` or `different`. A different copy may contain your edits or come from an older release. Use `--scope global` to inspect a home install and `--json` for machine-readable results.
+
 ### Try one skill on your README
 
 From a project with a `README.md`, install the `deslop` skill and run its copy check on that file:
