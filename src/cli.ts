@@ -14,7 +14,7 @@ type Entry = { name: string; summary: string; example?: string };
 type File = { path: string; data: Buffer; mode: number };
 type Tree = { files: File[]; directories: string[] };
 export type Options = {
-  command: "help" | "version" | "list" | "install";
+  command: "help" | "version" | "list" | "status" | "install";
   agents: Agent[]; scope: Scope; skills: string[]; force: boolean; dryRun: boolean; json: boolean;
 };
 export type Runtime = { packageRoot?: string; cwd?: string; home?: string };
@@ -27,7 +27,7 @@ class CliError extends Error {
   constructor(message: string, readonly code = 1) { super(message); }
 }
 const skillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const help = `astack: install the standalone skill package\n\nUsage:\n  astack list [--json]\n  astack install --agent claude|codex|all [options]\n\nOptions:\n  --scope project|global   Destination scope (default: project)\n  --skill NAME[,NAME]     Install selected skills; repeatable (default: all)\n  --dry-run               Show the plan without writing files\n  --force                 Replace existing regular skill folders\n  --json                  Emit a machine-readable result\n  --help                  Show this help\n  --version               Show the package version\n\nProject destinations are .claude/skills and .agents/skills. Global scope uses\nthose paths under the user's home. An unchanged skill is skipped. A differing\nfolder stops the install, including --dry-run, until --force is set. Symlinked\ndestinations are always refused. No-argument invocation shows help; installation\nnever runs automatically.\n`;
+const help = `astack: install the standalone skill package\n\nUsage:\n  astack list [--json]\n  astack status --agent claude|codex|all [--scope SCOPE] [--skill NAME] [--json]\n  astack install --agent claude|codex|all [options]\n\nOptions:\n  --scope project|global   Destination scope (default: project)\n  --skill NAME[,NAME]     Install selected skills; repeatable (default: all)\n  --dry-run               Show the plan without writing files\n  --force                 Replace existing regular skill folders\n  --json                  Emit a machine-readable result\n  --help                  Show this help\n  --version               Show the package version\n\nProject destinations are .claude/skills and .agents/skills. Global scope uses\nthose paths under the user's home. An unchanged skill is skipped. A differing\nfolder stops the install, including --dry-run, until --force is set. Symlinked\ndestinations are always refused. No-argument invocation shows help; installation\nnever runs automatically.\n`;
 
 function within(base: string, target: string): boolean {
   const rel = relative(base, target);
@@ -68,7 +68,7 @@ export function parseArguments(args: string[]): Options {
   if (args.includes("--help") || args.includes("-h")) return options;
   if (args.length === 1 && args[0] === "--version") return { ...options, command: "version" };
   const command = args[0];
-  if (command !== "list" && command !== "install") throw new CliError(`Unknown command: ${command}. Use astack --help`, 2);
+  if (command !== "list" && command !== "status" && command !== "install") throw new CliError(`Unknown command: ${command}. Use astack --help`, 2);
   options.command = command;
   const take = (index: number, inline: string | undefined, flag: string): [string, number] => {
     const value = inline ?? args[index + 1];
@@ -81,6 +81,8 @@ export function parseArguments(args: string[]): Options {
     const flag = equal < 0 ? arg : arg.slice(0, equal);
     const inline = equal < 0 ? undefined : arg.slice(equal + 1);
     if (command === "list" && flag !== "--json") throw new CliError("astack list accepts only --json", 2);
+    if (command === "status" && (flag === "--force" || flag === "--dry-run"))
+      throw new CliError(`astack status is read-only and does not accept ${flag}`, 2);
     if (["--force", "--dry-run", "--json"].includes(flag)) {
       if (inline !== undefined) throw new CliError(`${flag} does not take a value`, 2);
       if (flag === "--force") options.force = true;
@@ -105,7 +107,7 @@ export function parseArguments(args: string[]): Options {
   }
   options.agents = [...new Set(options.agents)];
   options.skills = [...new Set(options.skills)];
-  if (command === "install" && !options.agents.length) throw new CliError("Choose --agent claude, codex or all before installing", 2);
+  if (command !== "list" && !options.agents.length) throw new CliError(`Choose --agent claude, codex or all for astack ${command}`, 2);
   return options;
 }
 
@@ -178,7 +180,7 @@ function buildPlan(root: string, entries: Entry[], options: Options, runtime: Ru
     const tree = snapshots.get(name)!;
     const existing = info(target);
     const action = !existing ? "install" : sameTree(target, tree) ? "skip" : "replace";
-    if (action === "replace" && !options.force)
+    if (options.command === "install" && action === "replace" && !options.force)
       throw new CliError(`Existing skill differs: ${target}. Nothing changed; use --force to replace this selected folder`);
     plan.push({ agent, name, base, target, action, tree });
   }
@@ -283,6 +285,14 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
         : `${skills.map(entry => `${entry.name}\t${entry.summary}`).join("\n")}\n`, stderr: "" };
     }
     const plan = buildPlan(root, skills, options, runtime);
+    if (options.command === "status") {
+      const states = { install: "missing", replace: "different", skip: "matching" } as const;
+      const installations = plan.map(({ agent, name, target, action }) => ({ agent, skill: name, target, status: states[action] }));
+      const stdout = options.json
+        ? JSON.stringify({ package: pkg.name, version: pkg.version, installations })
+        : installations.map(item => `${item.status}: ${item.agent}/${item.skill} -> ${item.target}`).join("\n");
+      return { code: 0, stdout: `${stdout}\n`, stderr: "" };
+    }
     if (!options.dryRun) applyPlan(plan);
     const actions = plan.map(({ agent, name, target, action }) => ({ agent, skill: name, target, action }));
     if (options.json) return { code: 0, stdout: `${JSON.stringify({ package: pkg.name, version: pkg.version, dryRun: options.dryRun, actions })}\n`, stderr: "" };

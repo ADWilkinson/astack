@@ -61,6 +61,17 @@ try {
   const example = entries.find(skill => skill.name === "deslop")!.example;
   check(!must([...firstInstall, "--dry-run"], project).includes(example), "a preview must not present an installed skill");
   check(must(firstInstall, project).includes(example), "a single-skill install must show its own example prompt");
+  const status = [bin, "status", "--agent", "all", "--skill", "deslop", "--json"];
+  const installations = JSON.parse(must(status, project)).installations;
+  check(installations.length === 2 && installations[0].status === "missing" && installations[1].status === "matching",
+    "status must compare both agent directories with the published skill");
+  const localNote = resolve(project, ".agents/skills/deslop/local-note.md");
+  writeFileSync(localNote, "Keep my edit.\n");
+  const changed = JSON.parse(must(status, project)).installations;
+  check(changed[1].status === "different" && readFileSync(localNote, "utf8") === "Keep my edit.\n" && !existsSync(resolve(project, ".claude")),
+    "status must report local edits without changing files or creating directories");
+  rmSync(localNote);
+
   const scanner = resolve(project, ".agents/skills/deslop/scripts/slop-scan.mjs");
   const sample = resolve(root, "evals/tasks/copy-landing/fixture/index.html");
   const scan = run(["node", scanner, sample, "--only", "prose", "--fail-on", "medium", "--json"], project);

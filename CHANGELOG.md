@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0
+
+- Run `astack status --agent all` before upgrading to see which installed skills match the package, differ or are missing. The command reads project or global installs and supports JSON output.
+
 ## 0.14.1
 
 - The installer prints an example prompt for the first selected skill. The npm quickstart shows how to run the installed copy scanner on a project README.
