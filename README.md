@@ -60,7 +60,7 @@ npx skills@latest add ADWilkinson/astack
 npx skills@latest add ADWilkinson/astack --skill web-design
 ```
 
-Browse every skill, with example prompts and what it pairs with, at [andrewwilkinson.io/skills](https://andrewwilkinson.io/skills/).
+Visit the [astack homepage](https://andrewwilkinson.io/tools/astack/) for the product overview. The [skill directory](https://andrewwilkinson.io/skills/) lists every skill with example prompts and suggested pairings.
 
 Or do what I do and paste this repo's link to your agent with "install this". It reads the same instructions you just did.
 

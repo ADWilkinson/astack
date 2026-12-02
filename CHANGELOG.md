@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.1
+
+- Point npm and plugin homepage links to the [astack product page](https://andrewwilkinson.io/tools/astack/).
+
 ## 0.15.0
 
 - Run `astack status --agent all` before upgrading to see which installed skills match the package, differ or are missing. The command reads project or global installs and supports JSON output.
