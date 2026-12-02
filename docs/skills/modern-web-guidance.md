@@ -16,10 +16,10 @@ The report names the guides retrieved, the browser targets checked and the decis
 
 ## Common questions
 
-**Does it run third-party code?** The bundled runner pins `modern-web-guidance@1.0.0` and disables upstream telemetry. It needs Node 22+ and npm, may download the package on first use, and exposes only search, retrieval, listing and local scanning. There are no install hooks or production scans.
+**Does it run third-party code?** The bundled runner pins `modern-web-guidance@1.0.3` and disables upstream telemetry. It needs Node 22+ and npm, may download the package on first use, and exposes only search, retrieval, listing and local scanning. There are no install hooks or production scans.
 
 **Does a clean scan mean the page works?** No. A scan supplements real browser, keyboard and journey checks; it cannot replace them.
 
-**Where does the guidance come from?** [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance), pinned to [4dd968349e54ca45a05dd5c818fb035c9054b022](https://github.com/GoogleChrome/modern-web-guidance/tree/4dd968349e54ca45a05dd5c818fb035c9054b022), licensed Apache-2.0. The astack integration is original MIT-licensed code.
+**Where does the guidance come from?** [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance), pinned to [9eb7c2884b645e85d6da1731fcaa96f5146f01a6](https://github.com/GoogleChrome/modern-web-guidance/tree/9eb7c2884b645e85d6da1731fcaa96f5146f01a6), licensed Apache-2.0. The astack integration is original MIT-licensed code.
 
 [Skill source and worked example](../../skills/modern-web-guidance/SKILL.md)

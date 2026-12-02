@@ -3,6 +3,7 @@
 ## 0.15.0
 
 - Run `astack status --agent all` before upgrading to see which installed skills match the package, differ or are missing. The command reads project or global installs and supports JSON output.
+- Updated the optional Modern Web Guidance runner to Google’s 1.0.3 release.
 
 ## 0.14.1
 
