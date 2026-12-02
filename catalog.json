@@ -83,8 +83,8 @@
       ],
       "upstream": {
         "repository": "https://github.com/GoogleChrome/modern-web-guidance",
-        "revision": "4dd968349e54ca45a05dd5c818fb035c9054b022",
-        "version": "1.0.0",
+        "revision": "9eb7c2884b645e85d6da1731fcaa96f5146f01a6",
+        "version": "1.0.3",
         "license": "Apache-2.0"
       }
     },

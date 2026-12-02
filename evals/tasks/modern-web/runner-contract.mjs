@@ -27,7 +27,7 @@ process.exit(Number(process.env.ASTACK_CONTRACT_EXIT ?? 0));
     const actual = JSON.parse(readFileSync(capture, 'utf8'));
     assert.equal(actual.telemetry, '1');
     assert.equal(actual.fileLogging, 'false');
-    assert.deepEqual(actual.args.slice(0, 6), ['--yes', '--ignore-scripts', '--package=modern-web-guidance@1.0.0', '--', 'modern-web-guidance', args[0]]);
+    assert.deepEqual(actual.args.slice(0, 6), ['--yes', '--ignore-scripts', '--package=modern-web-guidance@1.0.3', '--', 'modern-web-guidance', args[0]]);
     if (args[0] === 'legacy-scan') assert.equal(actual.args[6], resolve(project, 'src'));
     else assert.deepEqual(actual.args.slice(6), args.slice(1));
   }
