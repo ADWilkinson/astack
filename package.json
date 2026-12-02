@@ -1,6 +1,6 @@
 {
   "name": "astack-skills",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "private": false,
   "description": "Skills for Claude Code and Codex that take product work from the thread to a proven, live release.",
   "author": "Andrew Wilkinson (https://x.com/andrewwilkinson)",
@@ -49,5 +49,5 @@
     "design",
     "deslop"
   ],
-  "homepage": "https://github.com/ADWilkinson/astack"
+  "homepage": "https://andrewwilkinson.io/tools/astack/"
 }
