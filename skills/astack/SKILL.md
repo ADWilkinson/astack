@@ -17,6 +17,7 @@ Keep context, decisions and execution in the main agent. Load another skill or r
 2. **Plan**: every requirement has a change, a proof and a target. Measurement and delivery are in it. ([planning](references/plan.md); small fixes need three lines) Name the [task shape](references/task-shapes.md) first: a bug fix starts from a failing repro, a performance change from a measured baseline, a refactor from tests that pin today's behaviour.
    Before build, run [spec readiness](references/spec-readiness.md) when the plan meets its size or boundary threshold.
 3. **Build**: in the repo's conventions, slice by slice, each slice checked. (`web-design`, including its motion reference, and `web-graphics` for UI) For HTML, CSS and browser JavaScript, consult [pinned web platform guidance](references/modern-web.md) before choosing the implementation; use its scoped legacy scan during frontend code review.
+   When a quality request is vague, open [the vocabulary](references/vocabulary.md) and name the term rather than guessing. Do not load it by default.
 4. **Use it**: the real journey, in a browser or runtime, to the real outcome; fix and replay. (`dogfood`)
 5. **Measure**: the success action fires once, on real success, and arrives. (`instrument`, when there is a success action)
 6. **Clean**: `deslop` scan on changed copy, UI and code; every medium or high hit fixed or dismissed with a reason.

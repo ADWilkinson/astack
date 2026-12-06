@@ -31,6 +31,8 @@ Read every hunk as a reviewer: edge cases (empty, error, retry, permissions), ch
 
 For HTML, CSS or browser JavaScript changes, use [the web platform review](references/modern-web.md) on the affected local paths. Retrieve guidance before any repair, preserve required compatibility and record dismissed scan candidates. Backend-only changes skip it.
 
+When a review would say the work feels off, or should be snappier, more solid or more obvious, name the issue with [the vocabulary](references/vocabulary.md) instead. Do not load it by default.
+
 ## 3. Get the PR to green
 
 ```sh

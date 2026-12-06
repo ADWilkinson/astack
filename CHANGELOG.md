@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.1
+
+A shared vocabulary so agents can ask for a precise quality instead of a vague one. Prompted by Lauren Tan's [learn new words](https://x.com/poteto/status/2128224903812006072) and Ziwen Xu's [game-dev vocabulary](https://x.com/ziwenxu_/status/2129076297951322265) built on that post. Only the web- and software-relevant terms are included; rendering, lighting, materials, nature, audio and game-feel physics are left out.
+
+- New [vocabulary](shared/references/vocabulary.md) reference: 69 terms across responsiveness, interface, systems correctness, performance and production. Each line is the term, a plain definition, and when to ask for it.
+- `web-design`, `astack`, `ship` and `harden` link the file on demand when a quality request is vague. The terms are not inlined into those skills.
+- `release-history.json` now includes the skill tree hashes from the `v0.16.0` tag, so pre-receipt 0.16.0 installs can be told from locally edited copies.
+
 ## 0.16.0
 
 Rigour, taste and painless upgrades. One new skill, two new scripts, and an installer that can update itself without touching your edits. Ideas come from Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT) and her posts on [ambitious prompts](https://x.com/poteto/status/2126754224843473374) and [being empirical](https://x.com/poteto/status/2127183911050690606), and from Ibelick's [extract-taste](https://github.com/ibelick/skills) (MIT). Each is paraphrased; no files were copied.

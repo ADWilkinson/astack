@@ -11,6 +11,8 @@ A codebase keeps a record of how it breaks: every fix commit is a bug that happe
 
 Ask for the ambitious version and measure toward it: "every bug we have fixed is now a test", "every implicit invariant is proven or has a counterexample". Report how far you got with numbers, not adjectives.
 
+When a correctness or test request is vague (solid, safe, fair, never breaks), open [the vocabulary](references/vocabulary.md) and use the systems or production term. Do not load it by default.
+
 ## 1. Read the fix history
 
 ```sh
