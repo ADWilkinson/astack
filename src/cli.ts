@@ -178,7 +178,7 @@ function assertOwnedDirectory(base: string, directory: OwnedDirectory): void {
   if (!stat || stat.dev !== directory.dev || stat.ino !== directory.ino)
     throw new CliError(`Directory changed; preserving it: ${directory.path}`);
 }
-function snapshot(source: string): Tree {
+export function snapshot(source: string): Tree {
   const files: File[] = [];
   const directories: string[] = [];
   const visit = (path: string) => {
@@ -194,7 +194,7 @@ function snapshot(source: string): Tree {
   if (!files.some(file => file.path === "SKILL.md")) throw new CliError(`Missing SKILL.md in ${source}`);
   return { files, directories };
 }
-function treeHash(tree: Tree): string {
+export function treeHash(tree: Tree): string {
   const digest = createHash("sha256");
   const path = (value: string) => value.split(sep).join("/");
   for (const directory of tree.directories.map(path).sort()) digest.update(`d\0${directory}\0`);
@@ -262,7 +262,19 @@ function readInstallation(destination: Destination, release: Release, allowLinke
   } catch { throw new CliError(`Invalid astack receipt: ${path}`); }
   return { ...destination, linked: false, receipt, contents };
 }
-function inspectSkill(installation: Installation, source: Source): Skill {
+type History = Record<string, string[]>;
+// Tree hashes of every skill as published in earlier releases. A copy with no
+// receipt that matches one of them is an unedited older release, safe to upgrade.
+function releaseHistory(root: string): History {
+  const path = resolve(root, "release-history.json");
+  if (!existsSync(path)) return {};
+  const data = jsonFile(path)?.skills;
+  if (!data || typeof data !== "object" || Array.isArray(data) || Object.values(data).some(list =>
+    !Array.isArray(list) || list.some(hash => typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash))))
+    throw new CliError(`Invalid release history: ${path}`);
+  return data;
+}
+function inspectSkill(installation: Installation, source: Source, history: History = {}): Skill {
   const { agent, base, folder, receipt, linked } = installation;
   const target = resolve(folder, source.name);
   const skill = { ...source, agent, base, target };
@@ -276,7 +288,8 @@ function inspectSkill(installation: Installation, source: Source): Skill {
   if (!existing) return { ...skill, status: "missing" };
   if (existing.isSymbolicLink()) return { ...skill, status: "linked" };
   const hash = existing.isDirectory() ? installedHash(target) : undefined;
-  const status = hash === source.hash ? "current" : hash && hash === receipt?.skills[source.name] ? "upgrade" : "modified";
+  const status = hash === source.hash ? "current"
+    : hash && (hash === receipt?.skills[source.name] || history[source.name]?.includes(hash)) ? "upgrade" : "modified";
   return { ...skill, status, existing, installedHash: hash };
 }
 function replaceReceipt(base: string, path: string, before: string | undefined, after: string | undefined): void {
@@ -445,16 +458,16 @@ function doctor(options: Options, release: Release, sources: Source[], runtime: 
     NO_PROXY: "", no_proxy: "", GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", GH_NO_EXTENSION_UPDATE_NOTIFIER: "1",
   } };
   const major = Number(process.versions.node.split(".")[0]);
-  const browserScripts = ["shoot.mjs", "render-gate.mjs", "film.mjs", "pdf.mjs"];
+  const browserScripts = ["shoot.mjs", "render-gate.mjs", "film.mjs", "pdf.mjs", "taste.mjs"];
   const tools = {
     node: { version: process.versions.node, cli: major >= 20, scriptsReady: major >= 22,
-      scripts: [...browserScripts, "pr-state.mjs", "verify-live.mjs", "page-audit.mjs", "slop-scan.mjs", "iso.mjs", "modern-web.mjs"] },
+      scripts: [...browserScripts, "pr-state.mjs", "verify-live.mjs", "page-audit.mjs", "slop-scan.mjs", "iso.mjs", "modern-web.mjs", "fix-history.mjs"] },
     chrome: { path: chrome, scripts: browserScripts },
     gh: { path: gh, authStatusOk: !!gh && spawnSync(gh, ["auth", "status", "--no-refresh", "--hostname", "github.com"], ghOptions).status === 0,
       credentialFound: !!gh && spawnSync(gh, ["auth", "token", "--no-refresh"], ghOptions).status === 0, scripts: ["pr-state.mjs"] },
     ffmpeg: { path: onPath("ffmpeg"), scripts: ["film.mjs"] },
     npm: { path: onPath("npm"), scripts: ["modern-web.mjs"] },
-    git: { path: onPath("git"), scripts: ["pr-state.mjs"] },
+    git: { path: onPath("git"), scripts: ["pr-state.mjs", "fix-history.mjs"] },
   };
   const agents = Object.keys(agentFolders) as Agent[];
   const installations = (["project", "global"] as const).flatMap(scope => {
@@ -505,7 +518,12 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
     if (options.command === "doctor") return doctor(options, release, sources, runtime);
     const base = realpathSync(scopeRoot(options.scope, runtime));
     const installs = options.agents.map(agent => readInstallation(destination(agent, base), release, options.command !== "install"));
-    const assessed = installs.flatMap(installation => sources.map(source => ({ installation, skill: inspectSkill(installation, source) })));
+    const history = releaseHistory(root);
+    const assessed = installs.flatMap(installation => sources.map(source => ({ installation, skill: inspectSkill(installation, source, history) })));
+    // An install that predates receipts counts as a full install when every skill an earlier release shipped is present.
+    const legacyAll = new Set(installs.filter(installation => !installation.receipt && !installation.linked &&
+      assessed.some(({ installation: owner, skill }) => owner === installation && skill.status !== "missing") &&
+      assessed.every(({ installation: owner, skill }) => owner !== installation || !history[skill.name] || skill.status !== "missing")));
     if (options.command === "status") {
       const installations = assessed.map(({ installation, skill: { agent, name, target, status } }) => ({
         agent, skill: name, target,
@@ -524,7 +542,8 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
         if ((status === "modified" || status === "upgrade") && !options.force)
           throw new CliError(`Existing skill differs: ${target}. Nothing changed; use --force to replace this selected folder`);
       }
-      if (status === "missing" && (!updating || installation.receipt?.selection === "all")) return { ...skill, action: "install" };
+      if (status === "missing" && (!updating || installation.receipt?.selection === "all" || legacyAll.has(installation)))
+        return { ...skill, action: "install" };
       if ((status === "upgrade" && updating) ||
           ((status === "modified" || status === "upgrade") && options.force && skill.existing?.isDirectory()))
         return { ...skill, action: "replace" };
@@ -533,7 +552,8 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
     if (!options.dryRun) {
       const selection = updating ? undefined : options.skills.length ? options.skills : "all";
       const receipts = installs.flatMap(installation =>
-        receiptPlan(installation, release, plan.filter(item => item.agent === installation.agent), selection));
+        receiptPlan(installation, release, plan.filter(item => item.agent === installation.agent),
+          selection ?? (legacyAll.has(installation) ? "all" : undefined)));
       applyPlan(plan, receipts);
     }
     if (updating) {

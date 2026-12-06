@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { parseArguments, runCLI } from "../src/cli";
+import { parseArguments, runCLI, snapshot, treeHash } from "../src/cli";
 
 const temps: string[] = [];
 function fixture() {
@@ -499,6 +499,27 @@ test("update treats differing copies without a receipt as modified", () => {
   expect(JSON.parse(result.stdout).actions.map((item: any) => item.status)).toEqual(["modified", "modified"]);
   expect(readdirSync(parent).sort()).toEqual(["astack", "ship"]);
 });
+test("update upgrades a pre-receipt copy that matches a published release and adds new skills to a full install", () => {
+  const f = fixture();
+  const parent = originalSkills(f);
+  rmSync(resolve(parent, "ship"), { recursive: true });
+  writeFileSync(resolve(f.pkg, "release-history.json"), JSON.stringify({ skills: { astack: [treeHash(snapshot(resolve(parent, "astack")))] } }));
+  const result = runCLI(["update", "--agent", "claude", "--json"], f.runtime);
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.stdout).actions.map((item: any) => [item.skill, item.status, item.action]))
+    .toEqual([["astack", "upgrade", "replace"], ["ship", "missing", "install"]]);
+  expect(readFileSync(resolve(parent, "astack/SKILL.md"), "utf8")).toContain("synthetic skill");
+  expect(JSON.parse(readFileSync(resolve(parent, ".astack-receipt.json"), "utf8")).selection).toBe("all");
+});
+test("update keeps a pre-receipt copy that matches no published release", () => {
+  const f = fixture();
+  const parent = originalSkills(f);
+  writeFileSync(resolve(f.pkg, "release-history.json"), JSON.stringify({ skills: { astack: ["0".repeat(64)] } }));
+  const result = runCLI(["update", "--agent", "claude", "--json"], f.runtime);
+  expect(result.code).toBe(1);
+  expect(JSON.parse(result.stdout).actions.map((item: any) => item.status)).toEqual(["modified", "modified"]);
+  expect(readFileSync(resolve(parent, "astack/SKILL.md"), "utf8")).toBe("Original astack\n");
+});
 test("update leaves symlinked skills and parent folders untouched even with force", () => {
   const f = fixture();
   const parent = resolve(f.project, ".claude/skills");
@@ -583,7 +604,7 @@ printf 'synthetic credential\n' >&2
     gh: { path: resolve(bin, "gh"), authStatusOk: true, credentialFound: false, scripts: ["pr-state.mjs"] },
     ffmpeg: { path: resolve(bin, "ffmpeg"), scripts: ["film.mjs"] },
     npm: { path: null, scripts: ["modern-web.mjs"] },
-    git: { path: resolve(bin, "git"), scripts: ["pr-state.mjs"] },
+    git: { path: resolve(bin, "git"), scripts: ["pr-state.mjs", "fix-history.mjs"] },
   });
   expect(report.installations).toHaveLength(6);
   expect(report.installations).toContainEqual({

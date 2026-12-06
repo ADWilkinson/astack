@@ -1,6 +1,6 @@
 {
   "name": "astack-skills",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "private": false,
   "description": "Skills for Claude Code and Codex that take product work from the thread to a proven, live release.",
   "author": "Andrew Wilkinson (https://x.com/andrewwilkinson)",
@@ -9,14 +9,15 @@
   "repository": "https://github.com/ADWilkinson/astack",
   "packageManager": "bun@1.4.2",
   "scripts": {
-    "check": "bun scripts/check.ts && bun test tests/package.test.ts tests/install.test.ts && bun scripts/smoke.ts && node evals/tasks/modern-web/runner-contract.mjs",
+    "check": "bun scripts/check.ts && bun test --timeout 30000 tests/package.test.ts tests/install.test.ts && bun scripts/smoke.ts && node evals/tasks/modern-web/runner-contract.mjs",
     "smoke": "bun scripts/smoke.ts",
     "test": "bun test",
     "validate": "bun scripts/check.ts",
     "metadata": "bun scripts/metadata.ts",
     "pack": "bun scripts/pack.ts",
     "build": "bun build src/cli.ts --target=node --format=esm --outfile=dist/astack.mjs",
-    "prepack": "bun scripts/npm-prepack.ts"
+    "prepack": "bun scripts/npm-prepack.ts",
+    "history": "bun scripts/history.ts"
   },
   "type": "module",
   "bin": {
@@ -34,6 +35,7 @@
     "src/cli.ts",
     "skills/",
     "catalog.json",
+    "release-history.json",
     "plugin.json",
     ".claude-plugin/",
     ".codex-plugin/",

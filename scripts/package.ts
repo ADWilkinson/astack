@@ -7,7 +7,7 @@ export type Entry = { name: string; title: string; summary: string; example: str
 export const packageEntries = [
   "README.md", "LICENSE",
   "SCOPE.md", "CONTRIBUTING.md", "CHANGELOG.md", "AGENTS.md",
-  "package.json", "plugin.json", "catalog.json", ".claude-plugin", ".codex-plugin", ".cursor-plugin",
+  "package.json", "plugin.json", "catalog.json", "release-history.json", ".claude-plugin", ".codex-plugin", ".cursor-plugin",
   "skills", "shared", "docs", "src", "scripts", "tests", "examples", "evals", ".github", ".gitignore",
 ];
 

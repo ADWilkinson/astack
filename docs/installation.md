@@ -22,7 +22,7 @@ npx astack-skills@latest update --agent all --scope global --dry-run
 npx astack-skills@latest doctor
 ```
 
-Update skips matching skills and upgrades copies that still match the receipt. It reports local changes as `modified` and exits with an error after upgrading any unmodified copies. A differing copy from before receipts also appears as `modified`. Use `--force` to replace those skill folders. Linked destinations are left alone, even with `--force`.
+Update skips matching skills and upgrades copies that still match the receipt. It reports local changes as `modified` and exits with an error after upgrading any unmodified copies. A copy from before receipts is upgraded when it matches a published release (the package carries each release's skill hashes) and reported as `modified` when it was edited. An install from before receipts that holds every earlier skill counts as a full install, so update adds new skills to it. Use `--force` to replace those skill folders. Linked destinations are left alone, even with `--force`.
 
 If the last install selected all skills, update adds missing catalogue skills. For a selected install, it reports missing skills as `available`. Use `status` to see which copies can be upgraded. Add `--json` to any of these commands for machine-readable output.
 

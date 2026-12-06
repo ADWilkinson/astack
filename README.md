@@ -20,13 +20,20 @@ That puts the skills in your project for Claude Code and Codex. `--scope global`
 
 To see the skills and their example prompts, run `npx astack-skills@latest list --json`. To preview an install, add `--dry-run` to the install command. With `--json`, the CLI writes successful results to stdout and errors to stderr. A failed command exits with a nonzero status.
 
-Before upgrading, compare the installed copies with the published package without changing any files:
+Compare the installed copies with the published package without changing any files:
 
 ```sh
 npx astack-skills@latest status --agent all
 ```
 
-Each skill is marked `missing`, `matching` or `different`. A different copy may contain your edits or come from an older release. Use `--scope global` to inspect a home install and `--json` for machine-readable results.
+To upgrade, run `update`. It replaces copies you haven't edited, adds new skills to a full install, and stops on a copy you changed until you pass `--force`:
+
+```sh
+npx astack-skills@latest update --agent all
+npx astack-skills@latest doctor
+```
+
+`status` marks each skill `matching`, `upgrade`, `modified` or `missing`. `doctor` says which scripts this machine can run and what is installed where. Cursor reads the Claude and Codex folders; `--agent cursor` installs into `.cursor/skills` if you prefer. Use `--scope global` for a home install and `--json` for machine-readable results.
 
 ### Try one skill on your README
 

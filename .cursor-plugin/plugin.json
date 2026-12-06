@@ -1,7 +1,7 @@
 {
   "name": "astack",
   "displayName": "astack",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "description": "Skills for Claude Code and Codex that take product work from the thread to a proven, live release.",
   "author": {
     "name": "Andrew Wilkinson",
