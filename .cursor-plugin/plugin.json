@@ -1,0 +1,15 @@
+{
+  "name": "astack",
+  "displayName": "astack",
+  "version": "0.16.0",
+  "description": "Skills for Claude Code and Codex that take product work from the thread to a proven, live release.",
+  "author": {
+    "name": "Andrew Wilkinson",
+    "url": "https://github.com/ADWilkinson"
+  },
+  "homepage": "https://andrewwilkinson.io/tools/astack/",
+  "repository": "https://github.com/ADWilkinson/astack",
+  "license": "MIT",
+  "keywords": ["cursor", "agent-skills", "skills", "shipping", "design", "deslop"],
+  "skills": "./skills/"
+}

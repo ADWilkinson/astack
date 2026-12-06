@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.16.0
+
+Rigour, taste and painless upgrades. One new skill, two new scripts, and an installer that can update itself without touching your edits. Ideas come from Lauren Tan's [pstack](https://github.com/cursor/plugins/tree/main/pstack) (MIT) and her posts on [ambitious prompts](https://x.com/poteto/status/2126754224843473374) and [being empirical](https://x.com/poteto/status/2127183911050690606), and from Ibelick's [extract-taste](https://github.com/ibelick/skills) (MIT). Each is paraphrased; no files were copied.
+
+- New `harden` skill: `fix-history.mjs` reads git history for the bugs a repo already fixed, which fixes never got a test and the files that keep breaking. Each chosen fix becomes a test that is watched failing on the pre-fix commit and passing on the current one. The invariants the code relies on are written as falsifiable sentences with `file:line` and settled by a type, a property test, a constraint or a counterexample, each labelled proven, inferred or broken.
+- `web-design` gains taste extraction. `taste.mjs` loads a reference site in headless Chrome and reports the faces and type scale it really renders (weighted by text), colours by share of text and of painted area, borders, radii, shadows, spacing and width steps, the transitions and keyframes in use and the root custom properties; an image gives its palette with shares. It drafts values named by role for DESIGN.md, and the reference turns them into three to six numbered rules, a specimen and one new piece built only from the rules. `reference-study` uses the same script instead of a console snippet. `web-graphics` measures a reference image's palette the same way.
+- `astack` names the task's shape before planning (bug fix, feature, performance, refactor, investigation, rewrite), because the shape decides the proof: a failing repro first, a measured baseline, characterisation tests, a differential harness. A hillclimb loop keeps only measured wins, one commit each. Every claim in the result is labelled measured, inferred or not verified.
+- `ship` writes the change's blast radius in the PR body (callers, data readers, config and journeys), each with how it was checked. `dogfood` leaves a verify map (start command, test accounts, journeys with the commit they last passed on, traps) so the next run starts in minutes.
+- The CLI records an install receipt next to the skills. `astack update --agent all` replaces only copies that are unchanged since astack installed them, adds new skills when you installed them all, and stops on a locally edited copy until `--force`. `status` tells an older copy from an edited one. `astack doctor` reports which scripts this machine can run (Node, Chrome, gh, ffmpeg, npm, git) and what is installed where. No network calls.
+- Installs made before receipts upgrade too: `release-history.json` records each skill's tree hash in every published release (`bun run history` regenerates it), so a copy that matches a release is upgraded and a copy you edited is kept. Tested against a real 0.15.1 install.
+- `bun run check` gives package and installer tests 30 seconds each, because the npm prepack fixture can pass five seconds on a busy machine.
+- `--agent cursor` installs into `.cursor/skills`, and a `.cursor-plugin` manifest ships with the package. Cursor also reads the Claude and Codex folders, so `--agent all` stays Claude and Codex.
+- Routing cases for harden, taste extraction and a measured performance request; script tests for `fix-history.mjs` and `taste.mjs`.
+
 ## 0.15.1
 
 - Point npm and plugin homepage links to the [astack product page](https://andrewwilkinson.io/tools/astack/).

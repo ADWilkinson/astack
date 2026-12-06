@@ -14,13 +14,13 @@ By default, own the outcome up to a PR the user can review and merge with confid
 Keep context, decisions and execution in the main agent. Load another skill or reference only when its procedure changes the next step; the names below are options, not a required chain. Small fixes need only the relevant checks. For sustained work, track the acceptance criteria and their evidence in the existing plan or PR.
 
 1. **Context**: outcome, decisions already made, starting state, the one unknown that could change the approach. (`context`)
-2. **Plan**: every requirement has a change, a proof and a target. Measurement and delivery are in it. ([planning](references/plan.md); small fixes need three lines)
+2. **Plan**: every requirement has a change, a proof and a target. Measurement and delivery are in it. ([planning](references/plan.md); small fixes need three lines) Name the [task shape](references/task-shapes.md) first: a bug fix starts from a failing repro, a performance change from a measured baseline, a refactor from tests that pin today's behaviour.
    Before build, run [spec readiness](references/spec-readiness.md) when the plan meets its size or boundary threshold.
 3. **Build**: in the repo's conventions, slice by slice, each slice checked. (`web-design`, including its motion reference, and `web-graphics` for UI) For HTML, CSS and browser JavaScript, consult [pinned web platform guidance](references/modern-web.md) before choosing the implementation; use its scoped legacy scan during frontend code review.
 4. **Use it**: the real journey, in a browser or runtime, to the real outcome; fix and replay. (`dogfood`)
 5. **Measure**: the success action fires once, on real success, and arrives. (`instrument`, when there is a success action)
 6. **Clean**: `deslop` scan on changed copy, UI and code; every medium or high hit fixed or dismissed with a reason.
-7. **Verify**: run the repo's required checks and exercise the affected behavior. [Verification](references/verification.md) chooses the test that can fail and keeps checks out of the change's reach. Use an independent reviewer when subjective quality, security, money, migrations or unresolved uncertainty warrants a separate perspective. Give it acceptance criteria and source evidence, not your conclusions. For visual work, inspect renders against the product's design and the user's references.
+7. **Verify**: run the repo's required checks and exercise the affected behavior. [Verification](references/verification.md) chooses the test that can fail and keeps checks out of the change's reach. Before review, list the change's blast radius: who calls what changed, what reads the data it writes, and which journeys use it; check each. When the change touches a bug-prone area, `harden` turns its past fixes into tests first. Use an independent reviewer when subjective quality, security, money, migrations or unresolved uncertainty warrants a separate perspective. Give it acceptance criteria and source evidence, not your conclusions. For visual work, inspect renders against the product's design and the user's references.
 8. **PR ready**: `node <skill-dir>/scripts/pr-state.mjs` reports no blockers on the current head; the PR body says what changed, how it was proven, and what was not verified. (`ship`)
 
 For visual changes, capture 390 and 1440 with [`scripts/shoot.mjs`](scripts/shoot.mjs) and inspect the images, including the themes and states the product supports. Read [completion checks](references/completion-checks.md) when reconciling a larger change before delivery.
@@ -47,7 +47,7 @@ Ending your turn while checks or reviews are pending ends the work, because nobo
 ## Finish
 
 - **Outcome**: one sentence at the agreed target, defaulting to PR-ready.
-- **Proof**: PR link, verification method and any independent verdict, screenshots or queries, each with how it was observed.
+- **Proof**: PR link, verification method and any independent verdict, screenshots or queries, each with how it was observed. Label every claim measured, inferred or not verified.
 - **Decisions you made** for the user.
 - **Not verified**: the exact gap and next step, if any.
 

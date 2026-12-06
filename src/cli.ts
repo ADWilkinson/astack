@@ -1,33 +1,71 @@
 #!/usr/bin/env node
 import {
-  chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync,
-  realpathSync, renameSync, rmSync, writeFileSync,
+  accessSync, chmodSync, closeSync, constants, existsSync, lstatSync, mkdirSync, openSync,
+  readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync,
 } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { delimiter, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-type Agent = "claude" | "codex";
+const agentFolders = { claude: ".claude/skills", codex: ".agents/skills", cursor: ".cursor/skills" };
+type Agent = keyof typeof agentFolders;
 type Scope = "project" | "global";
 type Entry = { name: string; summary: string; example?: string };
 type File = { path: string; data: Buffer; mode: number };
 type Tree = { files: File[]; directories: string[] };
+type Source = { name: string; tree: Tree; hash: string };
+type Release = { package: string; version: string };
+type Receipt = Release & { time: string; selection: "all" | string[]; skills: Record<string, string> };
+type Destination = { agent: Agent; base: string; folder: string };
+type Installation = Destination & { linked: boolean; receipt?: Receipt; contents?: string };
+type Status = "current" | "upgrade" | "modified" | "missing" | "linked";
+type Skill = Source & { agent: Agent; base: string; target: string; status: Status; existing?: ReturnType<typeof info>; installedHash?: string };
 export type Options = {
-  command: "help" | "version" | "list" | "status" | "install";
-  agents: Agent[]; scope: Scope; skills: string[]; force: boolean; dryRun: boolean; json: boolean;
+  command: "help" | "version" | "list" | "status" | "install" | "update" | "doctor";
+  agents: Agent[]; scope: Scope; skills: string[]; force: boolean; dryRun: boolean; json: boolean; strict: boolean;
 };
 export type Runtime = { packageRoot?: string; cwd?: string; home?: string };
 export type Result = { code: number; stdout: string; stderr: string };
-type Plan = { agent: Agent; name: string; base: string; target: string; action: "install" | "replace" | "skip"; tree: Tree };
+type Plan = Skill & { action: "install" | "replace" | "skip" };
 type OwnedDirectory = { path: string; dev: number; ino: number };
 type Change = Plan & { stage?: OwnedDirectory; backup?: OwnedDirectory; committed?: OwnedDirectory };
+type ReceiptChange = { base: string; path: string; before?: string; after: string; written?: boolean };
 
 class CliError extends Error {
   constructor(message: string, readonly code = 1) { super(message); }
 }
+class LinkedDestination extends CliError {}
 const skillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const help = `astack: install the standalone skill package\n\nUsage:\n  astack list [--json]\n  astack status --agent claude|codex|all [--scope SCOPE] [--skill NAME] [--json]\n  astack install --agent claude|codex|all [options]\n\nOptions:\n  --scope project|global   Destination scope (default: project)\n  --skill NAME[,NAME]     Install selected skills; repeatable (default: all)\n  --dry-run               Show the plan without writing files\n  --force                 Replace existing regular skill folders\n  --json                  Emit a machine-readable result\n  --help                  Show this help\n  --version               Show the package version\n\nProject destinations are .claude/skills and .agents/skills. Global scope uses\nthose paths under the user's home. An unchanged skill is skipped. A differing\nfolder stops the install, including --dry-run, until --force is set. Symlinked\ndestinations are always refused. No-argument invocation shows help; installation\nnever runs automatically.\n`;
+const receiptName = ".astack-receipt.json";
+const help = `astack: install the standalone skill package
+
+Usage:
+  astack list [--json]
+  astack status --agent claude|codex|cursor|all [--scope SCOPE] [--skill NAME] [--json]
+  astack install --agent claude|codex|cursor|all [options]
+  astack update --agent claude|codex|cursor|all [--scope SCOPE] [--dry-run] [--force] [--json]
+  astack doctor [--strict] [--json]
+
+Options:
+  --scope project|global   Destination scope (default: project)
+  --skill NAME[,NAME]      Select skills; repeatable (default: all)
+  --dry-run                Show the plan without writing files
+  --force                  Replace existing regular skill folders
+  --strict                 Fail doctor if Node 22+ or Chrome is unavailable
+  --json                   Emit a machine-readable result
+  --help                   Show this help
+  --version                Show the package version
+
+Project destinations are .claude/skills, .agents/skills and .cursor/skills.
+Global scope uses those paths under the user's home. The all target installs
+for Claude and Codex. Cursor also reads those folders.
+
+Install skips matching skills and requires --force to replace differing
+folders. Update uses the receipt to replace unmodified copies and requires
+--force for local changes. Symlinked destinations are left untouched.
+`;
 
 function within(base: string, target: string): boolean {
   const rel = relative(base, target);
@@ -63,12 +101,13 @@ function catalogue(root: string): Entry[] {
 }
 
 export function parseArguments(args: string[]): Options {
-  const options: Options = { command: "help", agents: [], scope: "project", skills: [], force: false, dryRun: false, json: false };
+  const options: Options = { command: "help", agents: [], scope: "project", skills: [], force: false, dryRun: false, json: false, strict: false };
   if (!args.length) return options;
   if (args.includes("--help") || args.includes("-h")) return options;
   if (args.length === 1 && args[0] === "--version") return { ...options, command: "version" };
   const command = args[0];
-  if (command !== "list" && command !== "status" && command !== "install") throw new CliError(`Unknown command: ${command}. Use astack --help`, 2);
+  if (command !== "list" && command !== "status" && command !== "install" && command !== "update" && command !== "doctor")
+    throw new CliError(`Unknown command: ${command}. Use astack --help`, 2);
   options.command = command;
   const take = (index: number, inline: string | undefined, flag: string): [string, number] => {
     const value = inline ?? args[index + 1];
@@ -81,18 +120,21 @@ export function parseArguments(args: string[]): Options {
     const flag = equal < 0 ? arg : arg.slice(0, equal);
     const inline = equal < 0 ? undefined : arg.slice(equal + 1);
     if (command === "list" && flag !== "--json") throw new CliError("astack list accepts only --json", 2);
+    if (command === "doctor" && flag !== "--json" && flag !== "--strict") throw new CliError("astack doctor accepts only --json and --strict", 2);
+    if (command === "update" && flag === "--skill") throw new CliError("astack update uses the installed selection and does not accept --skill", 2);
     if (command === "status" && (flag === "--force" || flag === "--dry-run"))
       throw new CliError(`astack status is read-only and does not accept ${flag}`, 2);
-    if (["--force", "--dry-run", "--json"].includes(flag)) {
+    if (["--force", "--dry-run", "--json"].includes(flag) || (command === "doctor" && flag === "--strict")) {
       if (inline !== undefined) throw new CliError(`${flag} does not take a value`, 2);
       if (flag === "--force") options.force = true;
       if (flag === "--dry-run") options.dryRun = true;
       if (flag === "--json") options.json = true;
+      if (flag === "--strict") options.strict = true;
     } else if (flag === "--agent") {
       const [value, end] = take(i, inline, flag); i = end;
       const values = value.split(",");
-      if (values.some(value => !["claude", "codex", "all"].includes(value)))
-        throw new CliError("--agent must be claude, codex or all", 2);
+      if (values.some(value => value !== "all" && !Object.hasOwn(agentFolders, value)))
+        throw new CliError("--agent must be claude, codex, cursor or all", 2);
       options.agents.push(...values.flatMap(value => value === "all" ? ["claude", "codex"] as Agent[] : [value as Agent]));
     } else if (flag === "--scope") {
       const [value, end] = take(i, inline, flag); i = end;
@@ -107,7 +149,8 @@ export function parseArguments(args: string[]): Options {
   }
   options.agents = [...new Set(options.agents)];
   options.skills = [...new Set(options.skills)];
-  if (command !== "list" && !options.agents.length) throw new CliError(`Choose --agent claude, codex or all for astack ${command}`, 2);
+  if (command !== "list" && command !== "doctor" && !options.agents.length)
+    throw new CliError(`Choose --agent claude, codex, cursor or all for astack ${command}`, 2);
   return options;
 }
 
@@ -120,7 +163,7 @@ function assertSafePath(base: string, target: string): void {
   for (const segment of segments) {
     path = resolve(path, segment);
     const stat = info(path);
-    if (stat?.isSymbolicLink()) throw new CliError(`Refusing symlinked destination: ${path}`);
+    if (stat?.isSymbolicLink()) throw new LinkedDestination(`Refusing symlinked destination: ${path}`);
     if (stat && !stat.isDirectory()) throw new CliError(`Destination component is not a directory: ${path}`);
   }
 }
@@ -135,7 +178,7 @@ function assertOwnedDirectory(base: string, directory: OwnedDirectory): void {
   if (!stat || stat.dev !== directory.dev || stat.ino !== directory.ino)
     throw new CliError(`Directory changed; preserving it: ${directory.path}`);
 }
-function snapshot(source: string): Tree {
+export function snapshot(source: string): Tree {
   const files: File[] = [];
   const directories: string[] = [];
   const visit = (path: string) => {
@@ -151,42 +194,131 @@ function snapshot(source: string): Tree {
   if (!files.some(file => file.path === "SKILL.md")) throw new CliError(`Missing SKILL.md in ${source}`);
   return { files, directories };
 }
-function sameTree(target: string, expected: Tree): boolean {
-  try {
-    const actual = snapshot(target);
-    if (actual.files.length !== expected.files.length || actual.directories.join("\0") !== expected.directories.join("\0")) return false;
-    const digest = (data: Buffer) => createHash("sha256").update(data).digest("hex");
-    return actual.files.every((file, index) => file.path === expected.files[index]!.path &&
-      digest(file.data) === digest(expected.files[index]!.data) &&
-      (file.mode & 0o111) === (expected.files[index]!.mode & 0o111));
-  } catch { return false; }
+export function treeHash(tree: Tree): string {
+  const digest = createHash("sha256");
+  const path = (value: string) => value.split(sep).join("/");
+  for (const directory of tree.directories.map(path).sort()) digest.update(`d\0${directory}\0`);
+  const files = tree.files.map(file => ({ ...file, path: path(file.path) }));
+  files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  for (const file of files) {
+    digest.update(`f\0${file.path}\0${file.mode & 0o111}\0${file.data.length}\0`);
+    digest.update(file.data);
+  }
+  return digest.digest("hex");
 }
-function buildPlan(root: string, entries: Entry[], options: Options, runtime: Runtime): Plan[] {
+function installedHash(target: string): string | undefined {
+  try { return treeHash(snapshot(target)); }
+  catch { return undefined; }
+}
+function packageSources(root: string, entries: Entry[], selected: string[]): Source[] {
   const available = new Set(entries.map(entry => entry.name));
-  const names = options.skills.length ? options.skills : entries.map(entry => entry.name);
-  for (const name of names) if (!available.has(name)) throw new CliError(`Unknown skill: ${name}. Use astack list`, 2);
-  const base = realpathSync(options.scope === "global" ? runtime.home ?? homedir() : runtime.cwd ?? process.cwd());
-  const snapshots = new Map<string, Tree>();
-  for (const name of names) {
+  const names = selected.length ? selected : [...available];
+  return names.map(name => {
+    if (!available.has(name)) throw new CliError(`Unknown skill: ${name}. Use astack list`, 2);
     const source = resolve(root, "skills", name);
     if (info(resolve(root, "skills"))?.isSymbolicLink() || !within(root, realpathSync(source)))
       throw new CliError("Package skill source escapes its installation");
-    snapshots.set(name, snapshot(source));
-  }
-  const plan: Plan[] = [];
-  for (const agent of options.agents) for (const name of names) {
-    const target = resolve(base, agent === "claude" ? ".claude/skills" : ".agents/skills", name);
-    assertSafePath(base, target);
-    const tree = snapshots.get(name)!;
-    const existing = info(target);
-    const action = !existing ? "install" : sameTree(target, tree) ? "skip" : "replace";
-    if (options.command === "install" && action === "replace" && !options.force)
-      throw new CliError(`Existing skill differs: ${target}. Nothing changed; use --force to replace this selected folder`);
-    plan.push({ agent, name, base, target, action, tree });
-  }
-  return plan;
+    const tree = snapshot(source);
+    return { name, tree, hash: treeHash(tree) };
+  });
 }
-function applyPlan(plan: Plan[]): void {
+function scopeRoot(scope: Scope, runtime: Runtime): string {
+  return scope === "global" ? runtime.home ?? homedir() : runtime.cwd ?? process.cwd();
+}
+function destination(agent: Agent, base: string): Destination {
+  return { agent, base, folder: resolve(base, agentFolders[agent]) };
+}
+function receiptContents(base: string, path: string): string | undefined {
+  assertSafePath(base, dirname(path));
+  const stat = info(path);
+  if (!stat) return undefined;
+  if (stat.isSymbolicLink()) throw new CliError(`Refusing symlinked receipt: ${path}`);
+  if (!stat.isFile()) throw new CliError(`Receipt is not a regular file: ${path}`);
+  const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  try { return readFileSync(fd, "utf8"); }
+  finally { closeSync(fd); }
+}
+function readInstallation(destination: Destination, release: Release, allowLinked: boolean): Installation {
+  const { base, folder } = destination;
+  try { assertSafePath(base, folder); }
+  catch (error) {
+    if (allowLinked && error instanceof LinkedDestination) return { ...destination, linked: true };
+    throw error;
+  }
+  const path = resolve(folder, receiptName);
+  const contents = receiptContents(base, path);
+  if (contents === undefined) return { ...destination, linked: false };
+  let receipt: Receipt;
+  try {
+    receipt = JSON.parse(contents);
+    if (receipt?.package !== release.package || typeof receipt.version !== "string" || !receipt.version ||
+        typeof receipt.time !== "string" || !Number.isFinite(Date.parse(receipt.time)) ||
+        (receipt.selection !== "all" && (!Array.isArray(receipt.selection) ||
+          !receipt.selection.every(name => typeof name === "string" && name.length <= 64 && skillName.test(name)))) ||
+        !receipt.skills || typeof receipt.skills !== "object" || Array.isArray(receipt.skills) ||
+        Object.entries(receipt.skills).some(([name, hash]) =>
+          name.length > 64 || !skillName.test(name) || typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)))
+      throw new Error();
+  } catch { throw new CliError(`Invalid astack receipt: ${path}`); }
+  return { ...destination, linked: false, receipt, contents };
+}
+type History = Record<string, string[]>;
+// Tree hashes of every skill as published in earlier releases. A copy with no
+// receipt that matches one of them is an unedited older release, safe to upgrade.
+function releaseHistory(root: string): History {
+  const path = resolve(root, "release-history.json");
+  if (!existsSync(path)) return {};
+  const data = jsonFile(path)?.skills;
+  if (!data || typeof data !== "object" || Array.isArray(data) || Object.values(data).some(list =>
+    !Array.isArray(list) || list.some(hash => typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash))))
+    throw new CliError(`Invalid release history: ${path}`);
+  return data;
+}
+function inspectSkill(installation: Installation, source: Source, history: History = {}): Skill {
+  const { agent, base, folder, receipt, linked } = installation;
+  const target = resolve(folder, source.name);
+  const skill = { ...source, agent, base, target };
+  if (linked) return { ...skill, status: "linked" };
+  try { assertSafePath(base, folder); }
+  catch (error) {
+    if (error instanceof LinkedDestination) return { ...skill, status: "linked" };
+    throw error;
+  }
+  const existing = info(target);
+  if (!existing) return { ...skill, status: "missing" };
+  if (existing.isSymbolicLink()) return { ...skill, status: "linked" };
+  const hash = existing.isDirectory() ? installedHash(target) : undefined;
+  const status = hash === source.hash ? "current"
+    : hash && (hash === receipt?.skills[source.name] || history[source.name]?.includes(hash)) ? "upgrade" : "modified";
+  return { ...skill, status, existing, installedHash: hash };
+}
+function replaceReceipt(base: string, path: string, before: string | undefined, after: string | undefined): void {
+  assertSafePath(base, dirname(path));
+  const parent = directoryIdentity(dirname(path));
+  const check = () => {
+    assertOwnedDirectory(base, parent);
+    if (receiptContents(base, path) !== before) throw new CliError(`Receipt changed; preserving it: ${path}`);
+  };
+  check();
+  if (after === undefined) { unlinkSync(path); return; }
+  const temp = resolve(parent.path, `.astack-receipt-${randomUUID()}.tmp`);
+  let created = false;
+  try {
+    const fd = openSync(temp, "wx", 0o600);
+    created = true;
+    try { writeFileSync(fd, after); }
+    finally { closeSync(fd); }
+    check();
+    renameSync(temp, path);
+    created = false;
+  } finally {
+    if (created) {
+      assertOwnedDirectory(base, parent);
+      unlinkSync(temp);
+    }
+  }
+}
+function applyPlan(plan: Plan[], receipts: ReceiptChange[]): void {
   const changes: Change[] = plan.filter(item => item.action !== "skip").map(item => ({ ...item }));
   const createdParents: { base: string; directory: OwnedDirectory }[] = [];
   const ensureParents = (base: string, target: string) => {
@@ -217,6 +349,9 @@ function applyPlan(plan: Plan[]): void {
       assertSafePath(change.base, change.target);
       const current = info(change.target);
       if (current && change.action === "install") throw new CliError(`Destination appeared during installation: ${change.target}`);
+      if (change.action === "replace" && (!current || current.dev !== change.existing?.dev ||
+          current.ino !== change.existing?.ino || installedHash(change.target) !== change.installedHash))
+        throw new CliError(`Destination changed during installation: ${change.target}`);
       if (current) {
         const backup = resolve(dirname(change.target), `.astack-backup-${change.name}-${randomUUID()}`);
         renameSync(change.target, backup);
@@ -227,12 +362,19 @@ function applyPlan(plan: Plan[]): void {
       change.committed = { ...change.stage!, path: change.target };
       change.stage = undefined;
     }
+    for (const receipt of receipts) {
+      replaceReceipt(receipt.base, receipt.path, receipt.before, receipt.after);
+      receipt.written = true;
+    }
   } catch (error) {
     const failures: string[] = [];
     const recover = (operation: () => void) => {
       try { operation(); }
       catch (error) { failures.push(error instanceof Error ? error.message : String(error)); }
     };
+    for (const receipt of [...receipts].reverse()) if (receipt.written) recover(() => {
+      replaceReceipt(receipt.base, receipt.path, receipt.after, receipt.before);
+    });
     for (const change of [...changes].reverse()) {
       if (change.committed) recover(() => {
         assertOwnedDirectory(change.base, change.committed!);
@@ -269,6 +411,93 @@ function applyPlan(plan: Plan[]): void {
   }
 }
 
+function receiptPlan(installation: Installation, release: Release, plan: Plan[], selection?: Receipt["selection"]): ReceiptChange[] {
+  const recorded = plan.filter(item => item.action !== "skip" || item.status === "current");
+  if (!recorded.length) return [];
+  const receipt: Receipt = {
+    ...release,
+    time: new Date().toISOString(),
+    selection: selection ?? installation.receipt?.selection ?? recorded.map(item => item.name),
+    skills: { ...installation.receipt?.skills, ...Object.fromEntries(recorded.map(item => [item.name, item.hash])) },
+  };
+  return [{ base: installation.base, path: resolve(installation.folder, receiptName),
+    before: installation.contents, after: `${JSON.stringify(receipt, null, 2)}\n` }];
+}
+function executable(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK);
+    return statSync(path).isFile();
+  } catch { return false; }
+}
+function onPath(name: string): string | null {
+  const extensions = process.platform === "win32" ? (process.env.PATHEXT ?? ".EXE;.CMD;.BAT;.COM").split(";") : [""];
+  for (const dir of (process.env.PATH ?? "").split(delimiter).filter(Boolean)) {
+    for (const extension of extensions) {
+      const path = resolve(dir, name + extension);
+      if (executable(path)) return path;
+    }
+  }
+  return null;
+}
+function doctor(options: Options, release: Release, sources: Source[], runtime: Runtime): Result {
+  // Match the browser paths in shared/scripts/shoot.mjs.
+  const chrome = [
+    process.env.CHROME_PATH,
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
+    "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser",
+    "/opt/pw-browsers/chromium",
+    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+  ].find(path => path && executable(path)) ?? null;
+  const gh = onPath("gh");
+  // An out-of-range proxy port fails before connecting. Disable gh's update checks and token refresh.
+  const proxy = "http://127.0.0.1:65536";
+  const ghOptions = { stdio: "ignore" as const, timeout: 5000, windowsHide: true, env: {
+    ...process.env, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, http_proxy: proxy, https_proxy: proxy,
+    NO_PROXY: "", no_proxy: "", GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", GH_NO_EXTENSION_UPDATE_NOTIFIER: "1",
+  } };
+  const major = Number(process.versions.node.split(".")[0]);
+  const browserScripts = ["shoot.mjs", "render-gate.mjs", "film.mjs", "pdf.mjs", "taste.mjs"];
+  const tools = {
+    node: { version: process.versions.node, cli: major >= 20, scriptsReady: major >= 22,
+      scripts: [...browserScripts, "pr-state.mjs", "verify-live.mjs", "page-audit.mjs", "slop-scan.mjs", "iso.mjs", "modern-web.mjs", "fix-history.mjs"] },
+    chrome: { path: chrome, scripts: browserScripts },
+    gh: { path: gh,
+      credentialFound: !!gh && spawnSync(gh, ["auth", "token", "--no-refresh"], ghOptions).status === 0, scripts: ["pr-state.mjs"] },
+    ffmpeg: { path: onPath("ffmpeg"), scripts: ["film.mjs"] },
+    npm: { path: onPath("npm"), scripts: ["modern-web.mjs"] },
+    git: { path: onPath("git"), scripts: ["pr-state.mjs", "fix-history.mjs"] },
+  };
+  const agents = Object.keys(agentFolders) as Agent[];
+  const installations = (["project", "global"] as const).flatMap(scope => {
+    const base = scopeRoot(scope, runtime);
+    return agents.map(agent => {
+      const summary = { agent, scope, target: resolve(base, agentFolders[agent]), version: null as string | null,
+        counts: { current: 0, upgrade: 0, modified: 0, missing: 0, linked: 0 } };
+      try {
+        const installation = readInstallation(destination(agent, realpathSync(base)), release, true);
+        summary.target = installation.folder;
+        summary.version = installation.receipt?.version ?? null;
+        for (const source of sources) summary.counts[inspectSkill(installation, source).status]++;
+        return summary;
+      } catch (error) {
+        return { ...summary, error: error instanceof Error ? error.message : String(error) };
+      }
+    });
+  });
+  const code = options.strict && (!tools.node.scriptsReady || !chrome) ? 1 : 0;
+  const lines = [
+    `Node ${tools.node.version} (CLI needs 20+, scripts need 22+): ${tools.node.scripts.join(", ")}`,
+    ...Object.entries({ chrome: tools.chrome, gh: tools.gh, ffmpeg: tools.ffmpeg, npm: tools.npm, git: tools.git })
+      .map(([name, tool]) => `${name}: ${tool.path ?? "missing"}${name === "gh" && tool.path
+        ? ` (${tools.gh.credentialFound ? "signed in locally; not validated online" : "not signed in: run gh auth login"})` : ""} — ${tool.scripts.join(", ")}`),
+    ...installations.map(item => `${item.agent} ${item.scope} (${item.version ?? "no receipt"}): ${"error" in item
+      ? item.error : Object.entries(item.counts).map(([state, count]) => `${count} ${state}`).join(", ")}`),
+  ];
+  return { code, stdout: `${options.json ? JSON.stringify({ ...release, tools, installations }) : lines.join("\n")}\n`, stderr: "" };
+}
+
 export function runCLI(args: string[], runtime: Runtime = {}): Result {
   try {
     const options = parseArguments(args);
@@ -279,23 +508,75 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
         typeof pkg.name !== "string" || !pkg.name || typeof pkg.version !== "string" || !pkg.version)
       throw new CliError("Invalid package metadata: name and version are required");
     if (options.command === "version") return { code: 0, stdout: `${pkg.version}\n`, stderr: "" };
+    const release = { package: pkg.name, version: pkg.version };
     const skills = catalogue(root);
     if (options.command === "list") {
-      return { code: 0, stdout: options.json ? `${JSON.stringify({ package: pkg.name, version: pkg.version, skills })}\n`
+      return { code: 0, stdout: options.json ? `${JSON.stringify({ ...release, skills })}\n`
         : `${skills.map(entry => `${entry.name}\t${entry.summary}`).join("\n")}\n`, stderr: "" };
     }
-    const plan = buildPlan(root, skills, options, runtime);
+    const sources = packageSources(root, skills, options.skills);
+    if (options.command === "doctor") return doctor(options, release, sources, runtime);
+    const base = realpathSync(scopeRoot(options.scope, runtime));
+    const installs = options.agents.map(agent => readInstallation(destination(agent, base), release, options.command !== "install"));
+    const history = releaseHistory(root);
+    const assessed = installs.flatMap(installation => sources.map(source => ({ installation, skill: inspectSkill(installation, source, history) })));
+    // An install that predates receipts counts as a full install when every skill an earlier release shipped is present.
+    const legacyAll = new Set(installs.filter(installation => !installation.receipt && !installation.linked &&
+      assessed.some(({ installation: owner, skill }) => owner === installation && skill.status !== "missing") &&
+      assessed.every(({ installation: owner, skill }) => owner !== installation || !history[skill.name] || skill.status !== "missing")));
     if (options.command === "status") {
-      const states = { install: "missing", replace: "different", skip: "matching" } as const;
-      const installations = plan.map(({ agent, name, target, action }) => ({ agent, skill: name, target, status: states[action] }));
+      const installations = assessed.map(({ installation, skill: { agent, name, target, status } }) => ({
+        agent, skill: name, target,
+        status: status === "current" ? "matching" : status === "modified" && !installation.receipt ? "different" : status,
+      }));
       const stdout = options.json
-        ? JSON.stringify({ package: pkg.name, version: pkg.version, installations })
+        ? JSON.stringify({ ...release, installations })
         : installations.map(item => `${item.status}: ${item.agent}/${item.skill} -> ${item.target}`).join("\n");
       return { code: 0, stdout: `${stdout}\n`, stderr: "" };
     }
-    if (!options.dryRun) applyPlan(plan);
+    const updating = options.command === "update";
+    const plan = assessed.map(({ installation, skill }): Plan => {
+      const { status, target } = skill;
+      if (!updating) {
+        assertSafePath(skill.base, target);
+        if ((status === "modified" || status === "upgrade") && !options.force)
+          throw new CliError(`Existing skill differs: ${target}. Nothing changed; use --force to replace this selected folder`);
+      }
+      if (status === "missing" && (!updating || installation.receipt?.selection === "all" || legacyAll.has(installation)))
+        return { ...skill, action: "install" };
+      if ((status === "upgrade" && updating) ||
+          ((status === "modified" || status === "upgrade") && options.force && skill.existing?.isDirectory()))
+        return { ...skill, action: "replace" };
+      return { ...skill, action: "skip" };
+    });
+    if (!options.dryRun) {
+      const selection = updating ? undefined : options.skills.length ? options.skills : "all";
+      const receipts = installs.flatMap(installation =>
+        receiptPlan(installation, release, plan.filter(item => item.agent === installation.agent),
+          selection ?? (legacyAll.has(installation) ? "all" : undefined)));
+      applyPlan(plan, receipts);
+    }
+    if (updating) {
+      const actions = plan.map(({ agent, name, target, action, status }) => ({
+        agent, skill: name, target, action, status: status === "missing" && action === "skip" ? "available" : status,
+      }));
+      const blocked = plan.filter(item => item.status === "modified" && item.action === "skip");
+      const summary = { install: 0, replace: 0, skip: 0, blocked: blocked.length };
+      for (const { action } of actions) summary[action]++;
+      const code = blocked.length ? 1 : 0;
+      const error = !blocked.length ? "" : options.force
+        ? "Modified destinations must be regular skill folders for --force to replace them."
+        : "Modified skills were left untouched. Use --force to replace modified skill folders.";
+      const lines = actions.map(item => `${item.status}: ${item.agent}/${item.skill} -> ${item.target} (${item.action})`);
+      lines.push(`${options.dryRun ? "Plan" : "Update"}: ${summary.install} install, ${summary.replace} replace, ${summary.skip} skip, ${summary.blocked} blocked`);
+      return {
+        code,
+        stdout: `${options.json ? JSON.stringify({ ...release, dryRun: options.dryRun, actions, summary, ...(error ? { error } : {}) }) : lines.join("\n")}\n`,
+        stderr: error && !options.json ? `${error}\n` : "",
+      };
+    }
     const actions = plan.map(({ agent, name, target, action }) => ({ agent, skill: name, target, action }));
-    if (options.json) return { code: 0, stdout: `${JSON.stringify({ package: pkg.name, version: pkg.version, dryRun: options.dryRun, actions })}\n`, stderr: "" };
+    if (options.json) return { code: 0, stdout: `${JSON.stringify({ ...release, dryRun: options.dryRun, actions })}\n`, stderr: "" };
     const lines = actions.map(item => `${options.dryRun ? "would " : ""}${item.action}: ${item.agent}/${item.skill} -> ${item.target}`);
     const first = skills.find(entry => entry.name === actions[0]?.skill);
     if (!options.dryRun && typeof first?.example === "string" && first.example)

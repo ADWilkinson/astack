@@ -170,6 +170,23 @@
       ]
     },
     {
+      "name": "harden",
+      "title": "Harden",
+      "summary": "Turn fixed bugs into tests and prove the invariants",
+      "example": "Harden billing: every bug we've fixed there becomes a test that fails without the fix.",
+      "stage": "prove",
+      "pairs": [
+        "dogfood",
+        "ship",
+        "astack"
+      ],
+      "prompts": [
+        "Turn every bug we've fixed in billing into a test that fails without the fix",
+        "Find the implicit invariants in the sync engine; prove them or find counterexamples",
+        "Before the rewrite, lock today's behaviour down with tests"
+      ]
+    },
+    {
       "name": "ship",
       "title": "Ship",
       "summary": "Get to green, merge, deploy and prove it is live",

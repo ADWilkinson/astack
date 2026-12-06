@@ -1,6 +1,6 @@
 ---
 name: web-design
-description: "Design product-specific web UI, responsive layouts and motion; keep the direction in DESIGN.md. Use for new pages, redesigns, generic-looking UI, janky animation, awkward phone behavior or layouts stressed by long or empty data."
+description: "Design product-specific web UI, responsive layouts and motion; keep the direction in DESIGN.md. Use for new pages, redesigns, generic-looking UI, janky animation, awkward phone behavior, layouts stressed by long or empty data, or extracting the taste of a reference site or image to build in its style."
 ---
 
 # Web design
@@ -42,7 +42,7 @@ Pass two, the generic test: would you have produced this plan for any similar br
 
 Choose from the subject's world: its materials, places, artefacts and vocabulary. A dog walker's site and an analyst's dashboard should not be able to swap palettes.
 
-When the user gives references, study them properly: [reference study](references/reference-study.md) pulls computed styles from the live sites so you borrow relationships (scale, rhythm, density), not surface decoration.
+When the user gives references, study them properly: [reference study](references/reference-study.md) compares several sites so you borrow relationships (scale, rhythm, density), not surface decoration. When the user wants one reference's feel ("make it feel like this", a screenshot, a poster), use [taste extraction](references/taste-extraction.md): `node <skill-dir>/scripts/taste.mjs <url-or-image>` measures the fonts, type scale, colours by share, radii, motion and variables it really uses, and the values and rules go into DESIGN.md.
 
 When two directions both survive the generic test and the choice is hard to argue from a plan, prototype instead of debating: build two or three variants of just the contested piece behind a development-only switch (`?variant=b`), shoot each at the same widths and states, choose with the user or the rubric, and delete the losers before finishing. Variants differ in one decision each (layout, type pairing, density), so the comparison says something.
 

@@ -7,7 +7,7 @@ export type Entry = { name: string; title: string; summary: string; example: str
 export const packageEntries = [
   "README.md", "LICENSE",
   "SCOPE.md", "CONTRIBUTING.md", "CHANGELOG.md", "AGENTS.md",
-  "package.json", "plugin.json", "catalog.json", ".claude-plugin", ".codex-plugin",
+  "package.json", "plugin.json", "catalog.json", "release-history.json", ".claude-plugin", ".codex-plugin", ".cursor-plugin",
   "skills", "shared", "docs", "src", "scripts", "tests", "examples", "evals", ".github", ".gitignore",
 ];
 
@@ -176,7 +176,7 @@ export function validatePackage(root: string): Finding[] {
     }
   }
 
-  for (const client of [".", ".claude-plugin", ".codex-plugin"]) {
+  for (const client of [".", ".claude-plugin", ".codex-plugin", ".cursor-plugin"]) {
     const file = resolve(root, client, "plugin.json");
     const manifest = json(file);
     if (!manifest) continue;
@@ -187,8 +187,8 @@ export function validatePackage(root: string): Finding[] {
       const expected = names.map(name => `./skills/${name}`).sort();
       if (!Array.isArray(manifest.skills) || JSON.stringify([...manifest.skills].sort()) !== JSON.stringify(expected))
         fail(file, "Manifest does not expose the exact published skill set");
-    } else if (client === ".codex-plugin" && manifest.skills !== "./skills/")
-      fail(file, "Codex skills path must expose the canonical skills tree");
+    } else if ((client === ".codex-plugin" || client === ".cursor-plugin") && manifest.skills !== "./skills/")
+      fail(file, "Skills path must expose the canonical skills tree");
     else if (client === "." && manifest.$schema !== "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json")
       fail(file, "Portable plugin schema is missing");
   }

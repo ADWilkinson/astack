@@ -26,6 +26,8 @@ Pick and write down (and add to DESIGN.md if the project has one):
 - **Palette**: three to five token colours. Planes are told apart by flat token fills, not gradients or invented lighting.
 - **Detail density**: what is drawn and what is left out at the smallest size.
 
+When the grammar should come from a reference (a poster, a cover, a site the user likes), measure it rather than guess: `node <skill-dir>/scripts/taste.mjs <image-or-url>` reports the palette with each colour's share, and for a page the faces, radii and strokes it uses.
+
 Illustration has defaults too: cream-and-terracotta flat scenes, pastel isometric SaaS offices, blobby people with tiny heads. Pick the grammar from the product's own world instead.
 
 A set of graphics shares this grammar. Variants change a few meaningful objects on shared geometry rather than relabelling the same drawing.
