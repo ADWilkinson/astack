@@ -86,16 +86,17 @@ Both keep one working context and load other skills only when their procedure he
 
 | Skill | Say | What it does |
 | --- | --- | --- |
-| [astack](skills/astack/SKILL.md) | "astack this" | Takes a task from idea to a proven, review-ready PR, with a done-check at every stage. |
+| [astack](skills/astack/SKILL.md) | "astack this" | Takes a task from idea to a proven, review-ready PR, with a done-check at every stage. Names the task's shape first (bug, feature, performance, refactor) so the proof fits, and labels every claim measured, inferred or not verified. |
 | [oneshot](skills/oneshot/SKILL.md) | "oneshot this" | The same, all the way: merged, deployed, verified live and announced. You call it by name. |
 | [context](skills/context/SKILL.md) | "read the thread first" | Pulls the Slack thread, issue, PRs, git history and analytics that actually change the task into a short brief. |
-| [web-design](skills/web-design/SKILL.md) | "this looks AI-generated" | Gives the UI a real direction, keeps a DESIGN.md so it sticks, animates with purpose, builds gestures that track the finger, stress-tests it with worst-case data, and checks it on a phone in light and dark. |
+| [web-design](skills/web-design/SKILL.md) | "this looks AI-generated" | Gives the UI a real direction, measures the taste of any site or image you point at, keeps a DESIGN.md so it sticks, animates with purpose, builds gestures that track the finger, stress-tests it with worst-case data, and checks it on a phone in light and dark. |
 | [modern-web-guidance](skills/modern-web-guidance/SKILL.md) | "use current web guidance" | Searches pinned browser guides before frontend work and checks scoped legacy-pattern findings during review, with telemetry disabled. |
 | [web-graphics](skills/web-graphics/SKILL.md) | "make a hero graphic" | Isometric scenes, animated sticker icons, flat illustrations, ASCII art, icons, share cards and designed PDF documents, built in code. |
 | [deslop](skills/deslop/SKILL.md) | "this sounds like AI" | Finds the tells in copy, UI and code, fixes them, and can learn your voice from your own writing. |
 | [instrument](skills/instrument/SKILL.md) | "can we measure this" | Tracking that fires once, on real success, and a query you can actually trust. |
 | [discoverability](skills/discoverability/SKILL.md) | "why doesn't ChatGPT mention us" | Checks what Google and AI crawlers really see, fixes it, measures before and after. |
-| [dogfood](skills/dogfood/SKILL.md) | "use it like a customer" | Walks the real journeys signed in, fixes what breaks and goes round again. |
+| [dogfood](skills/dogfood/SKILL.md) | "use it like a customer" | Walks the real journeys signed in, fixes what breaks, goes round again, and leaves a verify map so the next run starts in minutes. |
+| [harden](skills/harden/SKILL.md) | "make sure this never breaks again" | Turns every bug the repo already fixed into a test seen failing without the fix, then finds the invariants the code relies on and proves each one or finds a counterexample. |
 | [ship](skills/ship/SKILL.md) | "ship it" | Clears CI and review comments, verifies the affected behavior with a check that can fail, speeds up slow CI without weakening it, deploys, and proves production is serving it. Also checks other people's "it's shipped". |
 | [launch](skills/launch/SKILL.md) | "we launch tomorrow" | Share cards, demo clips and launch films, page checks, posts for X and Show HN, a tracker and how you'll read the results. |
 
@@ -113,6 +114,8 @@ Most skill packs tell the model to be thorough. These come with small scripts so
 - `modern-web.mjs` searches browser guides and scans affected local frontend paths for legacy-pattern candidates. It pins the upstream version, disables telemetry and refuses installation, mutation commands and scans outside the checkout. Findings still need source and browser-policy checks.
 - `iso.mjs` turns a small scene description into clean isometric SVG with the geometry right, because nobody should hand-roll isometric maths.
 - `render-gate.mjs` renders a card, slide or page at each size and fails it when the brand font quietly fell back, the copy drifted from what was asked, text got clipped, or a colour isn't one of your tokens.
+- `taste.mjs` measures a reference site or image: the faces and type scale it really renders, colours by how much of the page they cover, radii, spacing, and the transitions and keyframes that actually run. It drafts the values for DESIGN.md so "make it feel like this" starts from numbers.
+- `fix-history.mjs` reads git history for the bugs a repo already fixed, which of those fixes never got a test, and the files that keep breaking.
 - `film.mjs` turns an HTML page with CSS animations into an MP4, frame by frame, so a demo clip is code you can fix and re-render. It refuses films that open on black, never move, or come out different each take.
 
 ## Does it actually help?

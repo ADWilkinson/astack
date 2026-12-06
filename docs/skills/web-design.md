@@ -8,9 +8,11 @@ It also audits a whole app's motion: every animated element with its `file:line`
 
 When you correct the same thing twice, or ask it to remember design feedback, it turns the corrections into rules in DESIGN.md with your words, a confirmed reason and a check where code can enforce one. Nothing is written without your approval.
 
+Point it at a site, screenshot, poster or video you like and it measures the taste instead of guessing: `taste.mjs` reads the faces, type scale, colours by how much of the page they cover, radii, spacing and the motion that really runs, then the values and a few numbered rules go into DESIGN.md.
+
 ## When to reach for it
 
-New pages, redesigns, "this looks AI-generated", brand refreshes, janky, sluggish or busy animation, "audit the animations", a sheet or drawer that lags behind the finger, "remember my design feedback", a web app that feels wrong on a phone, or any change where hierarchy, type, colour or mobile layout matter.
+New pages, redesigns, "this looks AI-generated", brand refreshes, janky, sluggish or busy animation, "audit the animations", a sheet or drawer that lags behind the finger, "remember my design feedback", a web app that feels wrong on a phone, or "build it in the style of this site", "extract the taste of this cover", or any change where hierarchy, type, colour or mobile layout matter.
 
 ## It's working if
 
@@ -21,6 +23,8 @@ The screenshots show a page you could recognise without its logo, no overflow or
 **Will it impose a house style?** No. Your brief and DESIGN.md win. The anti-pattern list is a set of defaults to question, not a ban list.
 
 **Does it need Chrome?** For screenshots, yes: shoot.mjs drives a local Chrome or Chromium.
+
+**Where does taste extraction come from?** It follows Ibelick's [extract-taste](https://github.com/ibelick/skills) skill (MIT), paraphrased, with astack's own measuring script.
 
 **Where do the motion rules come from?** The decision order, easing values and performance diagnosis draw on [Emil Kowalski's skills](https://github.com/emilkowalski/skills) (MIT).
 

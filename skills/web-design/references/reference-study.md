@@ -14,20 +14,13 @@ Capture each at the same widths:
 node <skill-dir>/scripts/shoot.mjs https://example.com --widths 390,1440 --themes light --out refs/example
 ```
 
-Then pull computed styles from the live page (in a browser tool or DevTools console):
+Then measure each one instead of reading values off the picture:
 
-```js
-const pick = s => ({ font: s.fontFamily.split(",")[0], size: s.fontSize, weight: s.fontWeight,
-  lh: s.lineHeight, track: s.letterSpacing, color: s.color });
-({
-  h1: pick(getComputedStyle(document.querySelector("h1"))),
-  body: pick(getComputedStyle(document.querySelector("p"))),
-  bg: getComputedStyle(document.body).backgroundColor,
-  button: (() => { const b = document.querySelector("a[class*=button],button"); const s = getComputedStyle(b);
-    return { ...pick(s), bg: s.backgroundColor, radius: s.borderRadius, pad: s.padding }; })(),
-  maxWidth: getComputedStyle(document.querySelector("main") ?? document.body).maxWidth,
-})
+```sh
+node <skill-dir>/scripts/taste.mjs https://example.com --widths 1440,390 --out refs/example
 ```
+
+`taste.json` gives the faces, the type scale by share of text, colours by share of text and area, radii, spacing steps and the motion in use. For one reference whose feel you want to carry over, follow [taste extraction](taste-extraction.md) instead.
 
 ## 3. Tabulate
 

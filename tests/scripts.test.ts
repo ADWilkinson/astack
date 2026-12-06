@@ -179,10 +179,47 @@ test("verify-live finds a revision in headers, checks content and fails on a wro
 
 test("every script prints help and exits cleanly", async () => {
   for (const [skill, name] of [["ship", "pr-state.mjs"], ["ship", "verify-live.mjs"], ["ship", "shoot.mjs"], ["deslop", "slop-scan.mjs"],
-    ["discoverability", "page-audit.mjs"], ["web-graphics", "iso.mjs"], ["web-graphics", "fi.mjs"], ["web-graphics", "pdf.mjs"], ["launch", "render-gate.mjs"], ["launch", "film.mjs"]]) {
+    ["discoverability", "page-audit.mjs"], ["web-graphics", "iso.mjs"], ["web-graphics", "fi.mjs"], ["web-graphics", "pdf.mjs"], ["launch", "render-gate.mjs"], ["launch", "film.mjs"],
+    ["web-design", "taste.mjs"], ["web-graphics", "taste.mjs"], ["harden", "fix-history.mjs"]]) {
     const r = await node([script(skill, name), "--help"]);
     expect(r.code).toBe(0);
     expect(r.out).toContain("Usage");
+  }
+});
+
+test("fix-history lists untested fixes and hot spots, and refuses outside a repository", async () => {
+  const repo = resolve(temp, "history");
+  mkdirSync(resolve(repo, "src"), { recursive: true }); mkdirSync(resolve(repo, "tests"), { recursive: true });
+  const git = (...args: string[]) => {
+    const r = Bun.spawnSync(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", ...args], { cwd: repo });
+    if (r.exitCode !== 0) throw new Error(r.stderr.toString());
+  };
+  git("init", "-q");
+  const commit = (file: string, body: string, subject: string) => { writeFileSync(resolve(repo, file), body); git("add", "-A"); git("commit", "-q", "-m", subject); };
+  commit("src/cart.ts", "export const total = 1;\n", "feat: add cart");
+  commit("src/cart.ts", "export const total = 2;\n", "fix: round the cart total");
+  commit("src/cart.ts", "export const total = 3;\n", "fix(cart): stop double counting discounts");
+  commit("tests/cart.test.ts", "test\n", "chore: add fixture data");
+  writeFileSync(resolve(repo, "src/pay.ts"), "x\n"); writeFileSync(resolve(repo, "tests/pay.test.ts"), "t\n");
+  git("add", "-A"); git("commit", "-q", "-m", "fix: refuse negative refunds");
+  commit("README.md", "docs\n", "docs: fix typo in readme");
+  const p = Bun.spawn(["node", script("harden", "fix-history.mjs"), "--json"], { cwd: repo, stdout: "pipe", stderr: "pipe" });
+  const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
+  expect(code).toBe(0);
+  const result = JSON.parse(out);
+  expect(result.fixes).toBe(3);
+  expect(result.fixesWithTests).toBe(1);
+  expect(result.candidates.map((c: any) => c.subject)).toEqual(["fix(cart): stop double counting discounts", "fix: round the cart total"]);
+  expect(result.hotspots).toEqual([{ file: "src/cart.ts", fixes: 2 }]);
+  const outside = await node([script("harden", "fix-history.mjs")]);
+  expect(outside.code).toBe(2);
+  expect((await node([script("harden", "fix-history.mjs"), "--limit", "0"])).code).toBe(2);
+});
+
+test("taste refuses bad arguments with exit 2, never a pass", async () => {
+  for (const args of [[], ["a.html", "b.html"], ["a.html", "--widths", "10"], ["missing.png"], ["a.html", "--nope"]]) {
+    const r = await node([script("web-design", "taste.mjs"), ...args]);
+    expect(r.code).toBe(2);
   }
 });
 
@@ -364,3 +401,29 @@ test.skipIf(!chrome || !ffmpeg)("film renders a seekable composition and fails b
   expect(still.code).toBe(1);
   expect(still.out).toContain("nothing moves");
 }, 180000);
+
+test.skipIf(!chrome)("taste weights the ground, ink, type scale and motion a page really uses", async () => {
+  const page = resolve(temp, "taste.html");
+  writeFileSync(page, `<!doctype html><meta name="viewport" content="width=device-width"><style>
+    :root{--ground:#0b0b0c;--accent:#ff5a1f}
+    body{margin:0;background:var(--ground);color:#ededed;font:15px/24px sans-serif}
+    h1{font:500 44px/46px sans-serif;letter-spacing:-1px}
+    a{display:inline-block;background:var(--accent);color:#0b0b0c;padding:12px 20px;border-radius:6px;transition:background-color 120ms ease-out}
+    .card{border:1px solid #2a2a2e;border-radius:10px;padding:24px;animation:rise 400ms ease-out}
+    @keyframes rise{from{opacity:0}to{opacity:1}}</style>
+    <h1>Ship what people asked for</h1><p>${"Dense and calm, with almost no colour on the page. ".repeat(6)}</p><a href="#">Start</a>
+    <div class="card"><p>A card with a hairline border.</p></div>`);
+  const r = await node([script("web-design", "taste.mjs"), page, "--widths", "1440", "--out", resolve(temp, "taste-out"), "--json", "--wait", "300"]);
+  if (r.code !== 0) throw new Error(`taste failed (${r.code}): ${r.err}`);
+  const d = JSON.parse(r.out).widths[0].digest;
+  expect(d.ground).toBe("#0b0b0c");
+  expect(d.ink[0].value).toBe("#ededed");
+  expect(d.fills[0].value).toBe("#0b0b0c");
+  expect(d.typeScale[0]).toMatchObject({ size: 44, role: "h1" });
+  expect(d.variables["--accent"]).toBe("#ff5a1f");
+  expect(d.transitions[0].value).toContain("0.12s");
+  expect(Object.keys(d.keyframes)).toEqual(["rise"]);
+  const draft = readFileSync(resolve(temp, "taste-out", "taste.md"), "utf8");
+  expect(draft).toContain("--taste-accent: #ff5a1f;");
+  expect(readFileSync(resolve(temp, "taste-out", "first-1440.png")).subarray(1, 4).toString()).toBe("PNG");
+}, 120000);

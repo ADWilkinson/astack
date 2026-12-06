@@ -6,6 +6,8 @@ Runs a product task up to a pull request you'd be happy to merge: context, plan,
 
 Before building a substantial plan, a fresh reader checks comprehension and implementation readiness against the repository and live evidence. The author resolves blockers and major gaps in the existing contract. Small copy and mechanical fixes keep the shorter loop; [spec readiness](../../skills/astack/references/spec-readiness.md) states the threshold.
 
+It names the task's shape before planning, because the shape decides the proof: a bug fix starts from a failing repro, a performance change from a measured baseline, a refactor from tests that pin today's behaviour. Every claim in the result is labelled measured, inferred or not verified, and the PR lists the change's blast radius with how each part was checked.
+
 ## When to reach for it
 
 You have a feature, fix, page or experiment and want it finished, not planned. "astack this: add annual pricing and ship it to staging."

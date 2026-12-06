@@ -295,5 +295,48 @@
   "expect": [
    "web-design"
   ]
+ },
+ {
+  "q": "we keep reintroducing the same billing bugs. go through the git history and make sure each one we've fixed has a test that would catch it",
+  "expect": [
+   "harden"
+  ]
+ },
+ {
+  "q": "find all the implicit invariants in the ledger module and either prove them or find a counterexample",
+  "expect": [
+   "harden"
+  ]
+ },
+ {
+  "q": "before we rewrite the sync engine, lock down today's behaviour so we know if the rewrite changes anything",
+  "expect": [
+   "harden"
+  ],
+  "also_ok": [
+   "astack"
+  ]
+ },
+ {
+  "q": "here's a link to a site I love, pull out its typography, colours and motion so we can build our landing page in that style",
+  "expect": [
+   "web-design"
+  ]
+ },
+ {
+  "q": "this album cover has the vibe I want, extract the palette and turn it into tokens in DESIGN.md",
+  "expect": [
+   "web-design"
+  ],
+  "also_ok": [
+   "web-graphics"
+  ]
+ },
+ {
+  "q": "the dashboard got slow, make it measurably faster and show me the before and after numbers",
+  "expect": [],
+  "also_ok": [
+   "astack"
+  ]
  }
 ]

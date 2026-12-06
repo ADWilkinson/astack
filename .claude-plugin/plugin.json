@@ -27,6 +27,7 @@
     "./skills/instrument",
     "./skills/discoverability",
     "./skills/dogfood",
+    "./skills/harden",
     "./skills/ship",
     "./skills/launch"
   ]

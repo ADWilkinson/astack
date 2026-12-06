@@ -22,6 +22,17 @@ Before pushing, grep your diff for these: `git diff origin/main...HEAD | grep -n
 
 `gh pr view`, `gh pr checks` and `pr-state.mjs` use GraphQL. When it is exhausted (`gh api rate_limit --jq .resources.graphql`), `pr-state.mjs` falls back to REST for checks and reports that review threads could not be read. Wait for the reset with one background command rather than retrying in a loop.
 
+## Blast radius
+
+Before asking for review, list what the change could break beyond the lines in the diff, and check each:
+
+- **Callers**: every caller of a changed function, type, route, event or exported constant (search by name, including string uses, dynamic imports and other repos that consume the package).
+- **Data**: readers of any column, key, cache entry or file format the change writes; old rows and old clients that will meet the new shape.
+- **Config and flags**: every environment that sets a changed variable or flag, including preview and production.
+- **Journeys**: the user paths that pass through the change, mobile included.
+
+Write it in the PR body as a short list with how each item was checked (test, run, read) or "not checked". Adapted from pstack's blast-radius skill ([cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack), MIT).
+
 ## Diagnosing CI
 
 1. Confirm the failure is on the current head (`pr-state.mjs` reads checks on the exact head commit).
