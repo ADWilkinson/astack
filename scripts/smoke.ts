@@ -41,6 +41,9 @@ try {
   must(["npm", "install", "--offline", "--no-audit", "--no-fund", "--ignore-scripts", "--prefix", project, resolve(packs, tarball)], project);
   const bin = resolve(project, "node_modules/.bin/astack");
   check(existsSync(bin), "npm did not link the astack bin");
+  const cursor = readJson(resolve(project, "node_modules/astack-skills/.cursor-plugin/plugin.json"));
+  check(cursor.version === readJson(resolve(root, "package.json")).version && cursor.skills === "./skills/",
+    "npm must ship the Cursor manifest with the package version and skills path");
 
   const help = run([bin], project);
   check(help.code === 0 && help.out.includes("Usage"), "bare astack must print help");
@@ -68,7 +71,7 @@ try {
   const localNote = resolve(project, ".agents/skills/deslop/local-note.md");
   writeFileSync(localNote, "Keep my edit.\n");
   const changed = JSON.parse(must(status, project)).installations;
-  check(changed[1].status === "different" && readFileSync(localNote, "utf8") === "Keep my edit.\n" && !existsSync(resolve(project, ".claude")),
+  check(changed[1].status === "modified" && readFileSync(localNote, "utf8") === "Keep my edit.\n" && !existsSync(resolve(project, ".claude")),
     "status must report local edits without changing files or creating directories");
   rmSync(localNote);
 
