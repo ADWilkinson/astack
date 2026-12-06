@@ -50,6 +50,12 @@
     "scripts/taste.mjs": [
       "web-design",
       "web-graphics"
+    ],
+    "references/vocabulary.md": [
+      "web-design",
+      "astack",
+      "ship",
+      "harden"
     ]
   }
 }

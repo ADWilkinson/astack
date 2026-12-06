@@ -17,6 +17,8 @@ Update DESIGN.md when a session makes a durable decision (a new token, a rejecte
 
 Before choosing HTML, CSS or browser JavaScript patterns, use [the web platform procedure](references/modern-web.md). It searches pinned guidance and checks browser compatibility while preserving the project’s components and design. During web code review, use its scoped legacy scan and verify each candidate.
 
+When a request uses a vague quality word (snappy, solid, obvious, polished, fair), open [the vocabulary](references/vocabulary.md) and ask for the precise term. Do not load it by default.
+
 ## 2. Decide the direction
 
 **Name the mode first.** It sets how much boldness the surface earns:
