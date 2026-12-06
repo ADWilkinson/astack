@@ -463,7 +463,7 @@ function doctor(options: Options, release: Release, sources: Source[], runtime: 
     node: { version: process.versions.node, cli: major >= 20, scriptsReady: major >= 22,
       scripts: [...browserScripts, "pr-state.mjs", "verify-live.mjs", "page-audit.mjs", "slop-scan.mjs", "iso.mjs", "modern-web.mjs", "fix-history.mjs"] },
     chrome: { path: chrome, scripts: browserScripts },
-    gh: { path: gh, authStatusOk: !!gh && spawnSync(gh, ["auth", "status", "--no-refresh", "--hostname", "github.com"], ghOptions).status === 0,
+    gh: { path: gh,
       credentialFound: !!gh && spawnSync(gh, ["auth", "token", "--no-refresh"], ghOptions).status === 0, scripts: ["pr-state.mjs"] },
     ffmpeg: { path: onPath("ffmpeg"), scripts: ["film.mjs"] },
     npm: { path: onPath("npm"), scripts: ["modern-web.mjs"] },
@@ -491,7 +491,7 @@ function doctor(options: Options, release: Release, sources: Source[], runtime: 
     `Node ${tools.node.version} (CLI needs 20+, scripts need 22+): ${tools.node.scripts.join(", ")}`,
     ...Object.entries({ chrome: tools.chrome, gh: tools.gh, ffmpeg: tools.ffmpeg, npm: tools.npm, git: tools.git })
       .map(([name, tool]) => `${name}: ${tool.path ?? "missing"}${name === "gh" && tool.path
-        ? ` (offline auth status ${tools.gh.authStatusOk ? "passed" : "failed"}, local credential ${tools.gh.credentialFound ? "found" : "unconfirmed"})` : ""} — ${tool.scripts.join(", ")}`),
+        ? ` (${tools.gh.credentialFound ? "signed in locally; not validated online" : "not signed in: run gh auth login"})` : ""} — ${tool.scripts.join(", ")}`),
     ...installations.map(item => `${item.agent} ${item.scope} (${item.version ?? "no receipt"}): ${"error" in item
       ? item.error : Object.entries(item.counts).map(([state, count]) => `${count} ${state}`).join(", ")}`),
   ];

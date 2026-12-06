@@ -601,7 +601,7 @@ printf 'synthetic credential\n' >&2
   expect(report.tools).toMatchObject({
     node: { version: expect.any(String), cli: true, scriptsReady: true },
     chrome: { path: resolve(bin, "chrome") },
-    gh: { path: resolve(bin, "gh"), authStatusOk: true, credentialFound: false, scripts: ["pr-state.mjs"] },
+    gh: { path: resolve(bin, "gh"), credentialFound: false, scripts: ["pr-state.mjs"] },
     ffmpeg: { path: resolve(bin, "ffmpeg"), scripts: ["film.mjs"] },
     npm: { path: null, scripts: ["modern-web.mjs"] },
     git: { path: resolve(bin, "git"), scripts: ["pr-state.mjs", "fix-history.mjs"] },

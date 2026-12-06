@@ -26,7 +26,7 @@ Update skips matching skills and upgrades copies that still match the receipt. I
 
 If the last install selected all skills, update adds missing catalogue skills. For a selected install, it reports missing skills as `available`. Use `status` to see which copies can be upgraded. Add `--json` to any of these commands for machine-readable output.
 
-Doctor checks local tools and lists the receipt version and skill counts for each project and global destination. It reports the exit result of the offline GitHub.com auth check and whether a local credential is available. GitHub CLI needs a connection to validate the credential. Use `--strict` to fail when Node 22+ or Chrome is unavailable.
+Doctor checks local tools and lists the receipt version and skill counts for each project and global destination. It reports whether GitHub CLI has a local credential; it makes no network call, so it does not validate that credential online. Use `--strict` to fail when Node 22+ or Chrome is unavailable.
 
 ## Cursor
 
