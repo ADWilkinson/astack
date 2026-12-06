@@ -43,6 +43,10 @@ function originalSkills(f: ReturnType<typeof fixture>): string {
   }
   return parent;
 }
+function newRelease(f: ReturnType<typeof fixture>, names = ["ship"]): void {
+  writeFileSync(resolve(f.pkg, "package.json"), JSON.stringify({ name: "astack-skills", version: "0.3.0", type: "module" }));
+  for (const name of names) writeFileSync(resolve(f.pkg, "skills", name, "SKILL.md"), `New ${name}\n`);
+}
 function failurePreload(f: ReturnType<typeof fixture>, beforeFailure = ""): string {
   const path = resolve(f.root, "synthetic-failure.mjs");
   writeFileSync(path, `import fs from "node:fs";
@@ -148,7 +152,7 @@ test("force repairs a partial selected skill and preserves unrelated files", () 
   expect(existsSync(resolve(target, "references/details.md"))).toBe(true);
   expect(readFileSync(resolve(unrelated, "SKILL.md"), "utf8")).toBe("Keep this\n");
   expect(readFileSync(resolve(f.project, "AGENTS.md"), "utf8")).toBe("User instructions\n");
-  expect(readdirSync(resolve(f.project, ".claude/skills")).some(name => name.startsWith(".astack-"))).toBe(false);
+  expect(readdirSync(resolve(f.project, ".claude/skills")).sort()).toEqual([".astack-receipt.json", "another-skill", "ship"]);
 });
 test("force still refuses a symlinked destination parent", () => {
   const f = fixture();
@@ -390,4 +394,202 @@ test("repeated and equals-style selectors are normalized", () => {
   const result = parseArguments(["install", "--agent=claude", "--agent", "all", "--skill=ship", "--skill", "ship,astack"]);
   expect(result.agents).toEqual(["claude", "codex"]);
   expect(result.skills).toEqual(["ship", "astack"]);
+});
+test("selected installs write and merge a receipt outside the copied skills", () => {
+  const f = fixture();
+  const parent = resolve(f.project, ".claude/skills");
+  const path = resolve(parent, ".astack-receipt.json");
+  expect(runCLI(["install", "--agent", "claude", "--skill", "ship"], f.runtime).code).toBe(0);
+  const first = JSON.parse(readFileSync(path, "utf8"));
+  expect(first).toMatchObject({ package: "astack-skills", version: "0.2.0", selection: ["ship"] });
+  expect(new Date(first.time).toISOString()).toBe(first.time);
+  expect(first.skills.ship).toMatch(/^[a-f0-9]{64}$/);
+  expect(existsSync(resolve(parent, "ship/.astack-receipt.json"))).toBe(false);
+  writeFileSync(resolve(parent, "ship/local.md"), "Keep this edit\n");
+  newRelease(f, ["astack", "ship"]);
+  expect(runCLI(["install", "--agent", "claude", "--skill", "astack"], f.runtime).code).toBe(0);
+  const merged = JSON.parse(readFileSync(path, "utf8"));
+  expect(merged).toMatchObject({ version: "0.3.0", selection: ["astack"], skills: { ship: first.skills.ship } });
+  expect(merged.skills.astack).toMatch(/^[a-f0-9]{64}$/);
+  expect(readFileSync(resolve(parent, "ship/local.md"), "utf8")).toBe("Keep this edit\n");
+  expect(readdirSync(parent).sort()).toEqual([".astack-receipt.json", "astack", "ship"]);
+});
+test("install and update refuse a symlinked receipt before changing skills", () => {
+  const f = fixture();
+  const parent = resolve(f.project, ".claude/skills");
+  mkdirSync(parent, { recursive: true });
+  const outside = resolve(f.root, "outside-receipt.json");
+  symlinkSync(outside, resolve(parent, ".astack-receipt.json"));
+  for (const command of ["install", "update"]) {
+    const result = runCLI([command, "--agent", "claude", "--force"], f.runtime);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("Refusing symlinked receipt");
+  }
+  expect(existsSync(outside)).toBe(false);
+  expect(readdirSync(parent)).toEqual([".astack-receipt.json"]);
+});
+test("a receipt rename failure rolls back the skills and earlier receipt writes", async () => {
+  const f = fixture();
+  const cli = await compiledCLI(f);
+  const preload = resolve(f.root, "receipt-failure.mjs");
+  writeFileSync(preload, `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const rename = fs.renameSync;
+fs.renameSync = function(source, destination) {
+  if (destination === ${JSON.stringify(resolve(f.project, ".agents/skills/.astack-receipt.json"))})
+    throw new Error("Synthetic receipt rename failure");
+  return rename.call(this, source, destination);
+};
+syncBuiltinESMExports();
+`);
+  const command = Bun.spawnSync(["node", "--import", preload, cli, "install", "--agent", "all"], { cwd: f.project });
+  expect(command.exitCode).toBe(1);
+  expect(command.stderr.toString()).toContain("Synthetic receipt rename failure");
+  expect(readdirSync(f.project)).toEqual([]);
+});
+test("update replaces a pristine old copy and leaves unselected skills available", () => {
+  const f = fixture();
+  const parent = resolve(f.project, ".claude/skills");
+  expect(runCLI(["install", "--agent", "claude", "--skill", "ship"], f.runtime).code).toBe(0);
+  const path = resolve(parent, ".astack-receipt.json");
+  const first = JSON.parse(readFileSync(path, "utf8"));
+  newRelease(f);
+  const status = runCLI(["status", "--agent", "claude", "--skill", "ship", "--json"], f.runtime);
+  expect(JSON.parse(status.stdout).installations[0].status).toBe("upgrade");
+  const result = runCLI(["update", "--agent", "claude", "--json"], f.runtime);
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.stdout).actions).toMatchObject([
+    { skill: "astack", status: "available", action: "skip" },
+    { skill: "ship", status: "upgrade", action: "replace" },
+  ]);
+  expect(readFileSync(resolve(parent, "ship/SKILL.md"), "utf8")).toBe("New ship\n");
+  const updated = JSON.parse(readFileSync(path, "utf8"));
+  expect(updated).toMatchObject({ version: "0.3.0", selection: ["ship"] });
+  expect(updated.skills.ship).not.toBe(first.skills.ship);
+  const again = runCLI(["update", "--agent", "claude"], f.runtime);
+  expect(again.stdout).toContain("current: claude/ship");
+  expect(again.stdout).toContain("Update: 0 install, 0 replace");
+});
+test("update preserves a modified copy until forced and still upgrades pristine skills", () => {
+  const f = fixture();
+  const parent = resolve(f.project, ".claude/skills");
+  expect(runCLI(["install", "--agent", "claude"], f.runtime).code).toBe(0);
+  const path = resolve(parent, "ship/scripts/example.sh");
+  chmodSync(path, 0o644);
+  newRelease(f, ["astack", "ship"]);
+  const result = runCLI(["update", "--agent", "claude"], f.runtime);
+  expect(result.code).toBe(1);
+  expect(result.stdout).toContain("modified: claude/ship");
+  expect(result.stderr).toContain("--force");
+  expect(statSync(path).mode & 0o777).toBe(0o644);
+  expect(readFileSync(resolve(parent, "astack/SKILL.md"), "utf8")).toBe("New astack\n");
+  const status = runCLI(["status", "--agent", "claude", "--skill", "ship", "--json"], f.runtime);
+  expect(JSON.parse(status.stdout).installations[0].status).toBe("modified");
+  const forced = runCLI(["update", "--agent", "claude", "--force", "--json"], f.runtime);
+  expect(forced.code).toBe(0);
+  expect(JSON.parse(forced.stdout).actions[1]).toMatchObject({ status: "modified", action: "replace" });
+  expect(readFileSync(resolve(parent, "ship/SKILL.md"), "utf8")).toBe("New ship\n");
+  expect(statSync(path).mode & 0o777).toBe(0o755);
+});
+test("update treats differing copies without a receipt as modified", () => {
+  const f = fixture();
+  const parent = originalSkills(f);
+  const result = runCLI(["update", "--agent", "claude", "--json"], f.runtime);
+  expect(result.code).toBe(1);
+  expect(JSON.parse(result.stdout).actions.map((item: any) => item.status)).toEqual(["modified", "modified"]);
+  expect(readdirSync(parent).sort()).toEqual(["astack", "ship"]);
+});
+test("update leaves symlinked skills and parent folders untouched even with force", () => {
+  const f = fixture();
+  const parent = resolve(f.project, ".claude/skills");
+  expect(runCLI(["install", "--agent", "claude"], f.runtime).code).toBe(0);
+  const ship = resolve(parent, "ship");
+  const outside = resolve(f.root, "outside");
+  mkdirSync(outside);
+  writeFileSync(resolve(outside, "SKILL.md"), "Outside\n");
+  rmSync(ship, { recursive: true });
+  symlinkSync(outside, ship);
+  symlinkSync(outside, resolve(f.project, ".agents"));
+  newRelease(f, ["astack", "ship"]);
+  const result = runCLI(["update", "--agent", "all", "--force", "--json"], f.runtime);
+  expect(result.code).toBe(0);
+  expect(JSON.parse(result.stdout).actions.map((item: any) => item.status)).toEqual(["upgrade", "linked", "linked", "linked"]);
+  expect(realpathSync(ship)).toBe(outside);
+  expect(realpathSync(resolve(f.project, ".agents"))).toBe(outside);
+  expect(readdirSync(outside)).toEqual(["SKILL.md"]);
+  expect(readFileSync(resolve(outside, "SKILL.md"), "utf8")).toBe("Outside\n");
+});
+test("update previews without writing and adds new skills only for an all selection", () => {
+  const f = fixture();
+  expect(runCLI(["install", "--agent", "claude"], f.runtime).code).toBe(0);
+  expect(runCLI(["install", "--agent", "codex", "--skill", "ship"], f.runtime).code).toBe(0);
+  const parent = resolve(f.project, ".claude/skills");
+  const path = resolve(parent, ".astack-receipt.json");
+  const before = readFileSync(path, "utf8");
+  const ship = readFileSync(resolve(parent, "ship/SKILL.md"), "utf8");
+  const catalogue = JSON.parse(readFileSync(resolve(f.pkg, "catalog.json"), "utf8"));
+  catalogue.skills.push({ name: "new-skill", summary: "A skill added to the package" });
+  writeFileSync(resolve(f.pkg, "catalog.json"), JSON.stringify(catalogue));
+  mkdirSync(resolve(f.pkg, "skills/new-skill"));
+  newRelease(f, ["ship", "new-skill"]);
+  const args = ["update", "--agent", "all", "--json"];
+  const dry = runCLI([...args, "--dry-run"], f.runtime);
+  expect(dry.code).toBe(0);
+  expect(JSON.parse(dry.stdout)).toMatchObject({ dryRun: true, summary: { install: 1, replace: 2 } });
+  expect(readFileSync(path, "utf8")).toBe(before);
+  expect(readFileSync(resolve(parent, "ship/SKILL.md"), "utf8")).toBe(ship);
+  expect(readdirSync(parent).sort()).toEqual([".astack-receipt.json", "astack", "ship"]);
+  const result = runCLI(args, f.runtime);
+  expect(result.code).toBe(0);
+  expect(readFileSync(resolve(parent, "new-skill/SKILL.md"), "utf8")).toBe("New new-skill\n");
+  expect(existsSync(resolve(f.project, ".agents/skills/new-skill"))).toBe(false);
+  expect(JSON.parse(readFileSync(path, "utf8")).selection).toBe("all");
+});
+test("cursor uses its own project and global folders and stays out of all", () => {
+  const f = fixture();
+  expect(runCLI(["install", "--agent", "all"], f.runtime).code).toBe(0);
+  expect(existsSync(resolve(f.project, ".cursor"))).toBe(false);
+  for (const [scope, base] of [["project", f.project], ["global", f.home]] as const) {
+    expect(runCLI(["install", "--agent", "cursor", "--scope", scope, "--skill", "ship"], f.runtime).code).toBe(0);
+    expect(existsSync(resolve(base, ".cursor/skills/ship/SKILL.md"))).toBe(true);
+    expect(existsSync(resolve(base, ".cursor/skills/.astack-receipt.json"))).toBe(true);
+  }
+});
+test("doctor reports local tools and installations without printing gh output", async () => {
+  const f = fixture();
+  const cli = await compiledCLI(f);
+  const node = Bun.which("node")!;
+  const bin = resolve(f.root, "bin");
+  mkdirSync(bin);
+  for (const name of ["gh", "chrome", "ffmpeg", "git"]) {
+    writeFileSync(resolve(bin, name), `#!/bin/sh
+test "$1" = auth && test "$2" = status && test "$NO_PROXY" = "" && test "$HTTPS_PROXY" = "http://127.0.0.1:65536" || exit 1
+printf 'synthetic credential\n'
+printf 'synthetic credential\n' >&2
+`, { mode: 0o755 });
+  }
+  expect(runCLI(["install", "--agent", "cursor", "--skill", "ship"], f.runtime).code).toBe(0);
+  newRelease(f);
+  const result = Bun.spawnSync([node, cli, "doctor", "--strict", "--json"], {
+    cwd: f.project, env: { ...process.env, PATH: bin, CHROME_PATH: resolve(bin, "chrome"), HOME: f.home },
+  });
+  expect(result.exitCode).toBe(0);
+  expect(result.stderr.toString()).toBe("");
+  expect(result.stdout.toString()).not.toContain("synthetic credential");
+  const report = JSON.parse(result.stdout.toString());
+  expect(report.tools).toMatchObject({
+    node: { version: expect.any(String), cli: true, scriptsReady: true },
+    chrome: { path: resolve(bin, "chrome") },
+    gh: { path: resolve(bin, "gh"), authStatusOk: true, credentialFound: false, scripts: ["pr-state.mjs"] },
+    ffmpeg: { path: resolve(bin, "ffmpeg"), scripts: ["film.mjs"] },
+    npm: { path: null, scripts: ["modern-web.mjs"] },
+    git: { path: resolve(bin, "git"), scripts: ["pr-state.mjs"] },
+  });
+  expect(report.installations).toHaveLength(6);
+  expect(report.installations).toContainEqual({
+    agent: "cursor", scope: "project", target: resolve(f.project, ".cursor/skills"), version: "0.2.0",
+    counts: { current: 0, upgrade: 1, modified: 0, missing: 1, linked: 0 },
+  });
+  expect(readdirSync(f.project)).toEqual([".cursor"]);
+  expect(readdirSync(f.home)).toEqual([]);
 });
