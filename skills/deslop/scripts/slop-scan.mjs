@@ -47,6 +47,7 @@ const RULES = [
   ["intensifier", "prose", "info", /\b(?:quietly|genuinely|truly|actually|incredibly|remarkably) (?:powerful|elegant|simple|important|useful|transformative|different)\b|\bthe real (?:magic|power|value|win)\b/gi, "Intensifier doing the work a fact should; show the property instead."],
   ["arrow-chain", "prose", "info", /\S+\s*(?:→|->)\s*\S+\s*(?:→|->)\s*\S+/g, "Arrow chains as prose ('idea → build → ship'); write the sentence."],
   ["assistant-residue", "prose", "high", /\b(?:as an ai(?: language model)?|i hope this helps|great question|certainly!|absolutely!|i'd be happy to|feel free to reach out|let me know if you (?:have any|need))\b/gi, "Chat-assistant residue in a published artifact."],
+  ["stack-leak", "prose", "info", /\b(?:built (?:with|using|in) (?:react|next\.?js|hugo|astro|svelte(?:kit)?|vue|nuxt|tailwind|vite|webassembly|wasm|rust)|written (?:in|from|using) (?:neovim|vim|emacs|vs ?code|cursor)|(?:100% )?client-side (?:processing|only|webassembly)|processed (?:locally|entirely|100%) in your browser|runs (?:entirely|100%|locally) in your browser|real services, no mocks)\b/gi, "How it was built, shown to someone using it. Fine in a developer README; in UI copy, keep it only if it changes what the person does."],
   ["hedge-stack", "prose", "info", /\b(?:may potentially|could potentially|might possibly|could possibly|somewhat arguably|generally tends to|it seems that)\b/gi, "Stacked hedges; keep one qualifier that matches the real uncertainty."],
   ["emoji-bullet", "prose", "medium", /^\s*(?:[-*]\s*)?(?:\p{Extended_Pictographic}|✅|❌|🚀|✨|💡|🔥|👉|📈|🎯|⚡)\s+\S/gmu, "Emoji as a bullet or line lead; use words or real structure."],
   ["bold-lead-list", "prose", "info", /^\s*[-*]\s+\*\*[^*]{2,40}:?\*\*:?\s/gm, "Bold-lead bullet; fine once, slop when every list is built this way (see density)."],
@@ -66,6 +67,8 @@ const RULES = [
   ["generic-cta", "ui", "info", />\s*(?:Get Started|Learn More|Start (?:your )?(?:free )?trial|Join the waitlist|Explore (?:now|features))\s*</g, "Generic CTA label; name what happens next ('Create a listing', 'See rates')."],
   ["emoji-in-ui", "ui", "medium", />[^<{]*?(?:🚀|✨|🔥|💡|⚡|🎉|👋|💪|🙌|📈|🎯)[^<]*?</gu, "Emoji in interface copy; usually stands in for an icon system or a point of view."],
   ["section-index", "ui", "info", />\s*0[1-9]\s*(?:<\/|—|–|-|\/)/g, "Numbered marker (01, 02) on content that is not a sequence. Delete it, or keep it only where order is the point."],
+  ["slash-eyebrow", "ui", "info", />\s*\/\/\s*[A-Z0-9]/g, "'// LABEL' prefix as technical costume; the heading already says what the section is."],
+  ["status-badge", "ui", "info", />\s*(?:LIVE|SYNCED|ONLINE|ACTIVE|VERIFIED|SYSTEM (?:READY|ONLINE|OPTIMAL)|ALL SYSTEMS (?:GO|OPERATIONAL))\s*</g, "Badge for a state that may always be true. Show status when it is abnormal or changing; animate only work in progress."],
   // Motion and mobile details that make an interface feel slightly off.
   ["transition-all", "ui", "medium", /\btransition-all\b|transition:\s*all\b/g, "Transitions every property, including layout ones nobody meant to animate. Name them: transform, opacity."],
   ["ease-in-ui", "ui", "info", /\bease-in\b(?!-out)|(?:transition|animation)(?:-timing-function)?:[^;]*\bease-in\b(?!-out)/g, "ease-in starts slowly, exactly when the user is watching; UI enters and exits on ease-out."],
