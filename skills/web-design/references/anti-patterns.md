@@ -4,6 +4,8 @@
 
 Each is a default a model reaches for when nothing in the brief pushes back. Any of them can be right when the brief asks for it. Ids match `deslop`'s `slop-scan.mjs` rules where one exists.
 
+One test settles most rows: does this element tell the person where they are, what state something is in, or what to do next? A flourish that does none of those is an unmotivated camera move. Cut it. The framing is from birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb); the rows below are this skill's.
+
 ## The current defaults
 
 Generated design clusters around a few looks at any moment. Each is fine when the brief asks for it; each is slop when it shows up regardless of subject. As of late 2026:
@@ -23,11 +25,14 @@ Template chrome that appears whatever the subject:
 - labels built as "WORD — fragment" with a spaced dash;
 - `→` appended to every link and button;
 - a monospace face for small data labels as a costume for "technical";
+- `//` prefixes and readout labels (`// SYSTEM STATUS: OPTIMAL`, `MODULE 02 // ACTIVE`) on a heading that already says what the section is;
 - numbered markers (01 / 02 / 03) on content that is not a sequence;
 - one word or phrase in a headline picked out in italic, bold or colour;
 - fade-and-slide-up entrances on every section.
 
-`slop-scan.mjs` detects several of these (`warm-editorial`, `dark-acid`, `mid-dot-meta`, `arrow-suffix`, `caps-eyebrow`). The rest need eyes on the render.
+`slop-scan.mjs` detects several of these (`warm-editorial`, `dark-acid`, `mid-dot-meta`, `arrow-suffix`, `caps-eyebrow`, `slash-eyebrow`). The rest need eyes on the render.
+
+Steering away from one cluster usually lands in the next. A brief that bans purple gets cream and terracotta unless it names what the product should look like instead.
 
 ## Checklist
 
@@ -52,6 +57,7 @@ Late-2026 tells, with one example each. Ayush Soni named the cluster in public (
 | hero-template | Centred headline, subline, two buttons (primary + "Learn more"), screenshot below | Lead with the product doing its job: the real rate table, the real map, the real output. Left-aligned is fine. |
 | icon-circle-grid | Three columns of icon-in-circle, bold title, two-line description | Show the features working, or a list that compares, or a single strong claim with proof. |
 | card-soup | Every section in a rounded card with border and shadow; cards nested in cards | Use cards only for independent objects. Group with space and type. |
+| card-tab | A coloured tab or notch sticking out of each card's top edge to label it | A heading inside the card, or no card. |
 | section-rhythm | Every section: eyebrow, H2, paragraph, grid, repeat | Vary the rhythm by content: a table, a full-bleed image, a quote, a dense list. |
 | eyebrow-everywhere | Small all-caps label above every heading ("FEATURES", "HOW IT WORKS") | Delete it. If the heading needs a label, the heading is wrong. |
 | hero-metric | Big "10x faster", "99.9%", "$2M+" stats strip | Only real numbers with a source and date. Otherwise remove. |
@@ -93,6 +99,13 @@ Late-2026 tells, with one example each. Ayush Soni named the cluster in public (
 | decorative-pulse | Pulsing dots, bouncing arrows, marquees | Static, unless it reflects real live state. |
 | bounce-ease | Overshoot springs on business UI | An ease-out with no overshoot. |
 
+## Status
+
+| Pattern | Looks like | Instead |
+| --- | --- | --- |
+| perpetual-badge | `ACTIVE` on a profile that is active whenever someone is signed in; `VERIFIED` beside your own logo; `LIVE`, `SYNCED` or `SYSTEM READY` on a page that never changes | Show status only when it differs from normal or needs attention: `Offline`, `Sync failed`, `Syncing 3 of 12`. The normal state needs no badge. |
+| fake-telemetry | A pulsing dot, uptime figure or mini chart that reads no real data | Remove it, or wire it to the real value. Animate only while work is in progress. |
+
 ## Copy in UI
 
 | Pattern | Looks like | Instead |
@@ -101,6 +114,11 @@ Late-2026 tells, with one example each. Ayush Soni named the cluster in public (
 | explainer-subtitle | A grey sentence under every heading re-saying the heading | Delete it. |
 | buzzword-hero | "Unlock seamless…", "Supercharge your…", "The future of…" | What it does, for whom, in plain words. |
 | emoji-copy | 🚀 ✨ 🔥 in headings and buttons | Words. |
+| context-leak | The brief, the stack or the prompt shown to the person: "Built with Hugo", "Processed locally in your browser" on an internal tool, "One campus. One app." lifted from the client brief | Read every string as the person using the screen. Keep a technical fact only when it changes what they do, such as a privacy promise they asked for. |
+| system-voice | The server's state instead of the person's: "Not processed yet", "In queue" | What the person can expect or do: "Ready in about a minute", "We'll email you when it's done". |
+| schema-label | A field or enum turned into a label: `relation: known` becomes "Save as known people" | The word the person would use for the action. |
+| hint-echo | A sentence beside a button that repeats the button: [Add a reference] "Add a reference to something whose value you know" | A clearer button label, and no sentence. |
+| instruction-disabled | A disabled button whose label is an instruction: [Select items to import] | Keep the action as the label ([Import]) and say what is missing next to it. |
 
 ## Sets and assets
 

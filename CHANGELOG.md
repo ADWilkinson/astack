@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.2
+
+UI smells from birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb) ([HN](https://news.ycombinator.com/item?id=50783703)), paraphrased. Most of the gist was already covered; these are the gaps.
+
+- `web-design` anti-patterns open with one test: an element earns its place by telling the person where they are, what state something is in, or what to do next. New rows: leaked build or brief context in copy, the server's voice instead of the person's, field names as labels, a hint that repeats its button, an instruction as a disabled button's label, badges for states that are always true, fake telemetry, card tabs and `//` label prefixes. A note that steering away from one generated look usually lands in the next.
+- `deslop` reads every UI string as the person using the screen and drops always-true badges.
+- `slop-scan.mjs` gains `stack-leak`, `status-badge` and `slash-eyebrow`, with a test that also checks a real `Sync failed` badge and ordinary "Active" copy stay quiet.
+
 ## 0.16.1
 
 A shared vocabulary so agents can ask for a precise quality instead of a vague one. Prompted by Lauren Tan's [learn new words](https://x.com/poteto/status/2128224903812006072) and Ziwen Xu's [game-dev vocabulary](https://x.com/ziwenxu_/status/2129076297951322265) built on that post. Only the web- and software-relevant terms are included; rendering, lighting, materials, nature, audio and game-feel physics are left out.

@@ -37,6 +37,8 @@ Run the scan on components and check the rendered page against `web-design`'s an
 
 This season's tells, each fine when the brief asks and slop when it shows up anyway: a pill tag above the heading (`New`), one italic word in the headline, a divider under every section, four opacities of the same neutral instead of two inks, a border on every box, a diagram that draws the whole system, a decorative `Home / Settings / Billing`, and `01` `02` `03` on items that are not a sequence. The scan flags the numbered markers (`section-index`) and the opacity ladder (`opacity-ramp`). The rest need the render. Instrument Serif with tight tracking is the current reflex display; it stays only when DESIGN.md names it.
 
+Then read every string as the person using the screen. Delete what describes how it was built or repeats the brief or prompt ("Built with…", "Runs in your browser" when nobody asked). Rewrite server states as what the person can expect, field names as their words, and a hint that repeats its button as a better label. Drop badges for states that are always true (`ACTIVE`, `VERIFIED`, `LIVE`); show status only when it is abnormal or changing. The scan flags `stack-leak`, `status-badge` and `slash-eyebrow`; the rest need reading.
+
 Re-shoot and look after removing structure: a deleted container can take a needed grouping with it.
 
 ## 4. Fix code

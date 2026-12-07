@@ -98,6 +98,18 @@ test("slop-scan flags section numbers and an opacity ladder", async () => {
   expect(quiet.files ?? []).toEqual([]);
 });
 
+test("slop-scan flags leaked build context, perpetual badges and slash eyebrows", async () => {
+  writeFileSync(resolve(temp, "Header.tsx"), `export const H = () => <header><span className="badge">ACTIVE</span><p>// SYSTEM STATUS</p><small>All files processed locally in your browser.</small></header>;\n`);
+  writeFileSync(resolve(temp, "Status.tsx"), `export const S = () => <div><span className="badge">Sync failed</span><p>Active members this week</p></div>;\n`);
+  const flagged = JSON.parse((await node([script("deslop", "slop-scan.mjs"), "Header.tsx", "--json"])).out);
+  const rules = flagged.files.flatMap((f: any) => f.hits.map((h: any) => h.rule));
+  expect(rules).toContain("stack-leak");
+  expect(rules).toContain("status-badge");
+  expect(rules).toContain("slash-eyebrow");
+  const quiet = JSON.parse((await node([script("deslop", "slop-scan.mjs"), "Status.tsx", "--json"])).out);
+  expect(quiet.files ?? []).toEqual([]);
+});
+
 test("slop-scan flags motion and mobile details that feel off", async () => {
   writeFileSync(resolve(temp, "menu.css"), `.menu { transition: all 300ms ease-in; transform: scale(0); height: 100vh; }\n.calm { transition: transform 200ms ease-in-out; }\n`);
   writeFileSync(resolve(temp, "shell.html"), `<meta name="viewport" content="width=device-width, maximum-scale=1"><div class="h-screen transition-all scale-0"></div>`);
