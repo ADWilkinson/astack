@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.3
+
+Four more changes from the audit against Anthropic's [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/) guidance. No safety rule changed: approvals, the merge gate, never `--admin` and the ask-first list read as before.
+
+- `astack`, `ship` and `oneshot` state a goal and completion criteria instead of numbered stage scripts. The order is kept only where it protects something: the merge gate, the merge read-back, then deploy and live proof.
+- `astack` no longer tells the agent to open every cited `file:line` a delegate reports. Findings are leads, spot-checked where they change the decision or the report.
+- `web-design`'s review rubric marks findings "fix before shipping" or "optional" instead of MUST-FIX and NICE-TO-HAVE.
+- `release-history.json` includes the tree hashes from the `v0.16.1` and `v0.16.2` tags.
+
 ## 0.16.2
 
 Wording fixes from an audit against Anthropic's [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/) guidance. The suite had no boosters, verification rituals or delegation mandates to remove; these three lines were the findings.
