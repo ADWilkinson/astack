@@ -14,7 +14,7 @@ By default, own the outcome up to a PR the user can review and merge with confid
 Keep context, decisions and execution in the main agent. Load another skill or reference only when its procedure changes the next step; the names below are options, not a required chain. Small fixes need only the relevant checks. For sustained work, track the acceptance criteria and their evidence in the existing plan or PR.
 
 1. **Context**: outcome, decisions already made, starting state, the one unknown that could change the approach. (`context`)
-2. **Plan**: every requirement has a change, a proof and a target. Measurement and delivery are in it. ([planning](references/plan.md); small fixes need three lines) Name the [task shape](references/task-shapes.md) first: a bug fix starts from a failing repro, a performance change from a measured baseline, a refactor from tests that pin today's behaviour.
+2. **Plan**: every requirement has a change, a proof and a target. Measurement and delivery are in it. ([planning](references/plan.md); an obvious small fix needs no plan) Name the [task shape](references/task-shapes.md) first: a bug fix starts from a failing repro, a performance change from a measured baseline, a refactor from tests that pin today's behaviour.
    Before build, run [spec readiness](references/spec-readiness.md) when the plan meets its size or boundary threshold.
 3. **Build**: in the repo's conventions, slice by slice, each slice checked. (`web-design`, including its motion reference, and `web-graphics` for UI) For HTML, CSS and browser JavaScript, consult [pinned web platform guidance](references/modern-web.md) before choosing the implementation; use its scoped legacy scan during frontend code review.
    When a quality request is vague, open [the vocabulary](references/vocabulary.md) and name the term rather than guessing. Do not load it by default.
@@ -43,7 +43,7 @@ Reuse authority already given for the same action and target. If a material deci
 
 ## Do not stop early
 
-Ending your turn while checks or reviews are pending ends the work, because nobody will prompt you again. Wait with `node <skill-dir>/scripts/pr-state.mjs --watch` (run it as a background task or under your harness's monitor), act when it exits, and watch again after every push. When an event needs no action, stay quiet; never post "still waiting".
+Ending your turn while checks or reviews are pending ends the work, because nobody will prompt you again. Wait with `node <skill-dir>/scripts/pr-state.mjs --watch` (run it as a background task or under your harness's monitor), act when it exits, and watch again after every push. When an event needs no action, do not comment on the PR.
 
 ## Finish
 
