@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.2
+
+Wording fixes from an audit against Anthropic's [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/) guidance. The suite had no boosters, verification rituals or delegation mandates to remove; these three lines were the findings.
+
+- `astack` no longer sizes a small fix's plan two ways. The planning reference decides: an obvious one- or two-file change needs no plan.
+- `astack` says not to comment on the PR when a watched event needs no action, instead of "stay quiet", which could also be read as holding back updates to the user.
+- `web-design`'s mobile reference describes what `shoot.mjs` reports without comparing it to an earlier version.
+
 ## 0.16.1
 
 A shared vocabulary so agents can ask for a precise quality instead of a vague one. Prompted by Lauren Tan's [learn new words](https://x.com/poteto/status/2128224903812006072) and Ziwen Xu's [game-dev vocabulary](https://x.com/ziwenxu_/status/2129076297951322265) built on that post. Only the web- and software-relevant terms are included; rendering, lighting, materials, nature, audio and game-feel physics are left out.

@@ -47,7 +47,7 @@ Set the `theme-color` values to the colour at the very top of the page (the head
 
 ## What shoot.mjs can see from a desktop
 
-Device emulation still has a mouse, so it will not show a stuck hover, a rubber-band, a notch or the keyboard. It can read the page and the stylesheets, and `shoot.mjs` now reports the defects that follow from that:
+Device emulation still has a mouse, so it will not show a stuck hover, a rubber-band, a notch or the keyboard. It can read the page and the stylesheets, and `shoot.mjs` reports the defects that follow from that:
 
 | Line | Means |
 | --- | --- |
