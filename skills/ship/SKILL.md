@@ -7,9 +7,11 @@ description: "Deliver an existing change to its agreed PR, merge, staging or pro
 
 Shipping ends when the target serves the change and you have observed it. A pushed branch, a queued deploy and a green check from before the last commit are all intermediate states.
 
+The work is done when: the target is stated and was not moved up on your own; the diff was read as a reviewer would read it; the PR has no blockers on its current head; verification fits the risk and its method is named; UI changes were looked at; and, for merge, staging or production targets, the change is merged, deployed and observed serving. Work in the order the PR needs, but keep the order at delivery: merge only after the gate passes and the PR is re-read, deploy, then prove it is serving, then report.
+
 `<skill-dir>` below means this skill's own folder. Run its scripts from the project root so output lands in the project, not in the installed skill.
 
-## 1. Fix the target and starting point
+## Fix the target and starting point
 
 State the target: **PR-ready**, **merged**, **staging** or **production**. Do not move it up on your own. Then:
 
@@ -20,7 +22,7 @@ git fetch origin && git log --oneline HEAD..origin/main | head    # are we behin
 
 Read the repo's own rules (CONTRIBUTING, AGENTS.md/CLAUDE.md, CI workflows, release scripts) for required checks, merge method and how deploys happen. Preserve unrelated uncommitted work; stage only your paths.
 
-## 2. Review your own diff first
+## Review your own diff
 
 ```sh
 git diff origin/main...HEAD --stat
@@ -33,7 +35,7 @@ For HTML, CSS or browser JavaScript changes, use [the web platform review](refer
 
 When a review would say the work feels off, or should be snappier, more solid or more obvious, name the issue with [the vocabulary](references/vocabulary.md) instead. Do not load it by default.
 
-## 3. Get the PR to green
+## Get the PR to green
 
 ```sh
 node <skill-dir>/scripts/pr-state.mjs            # current branch's PR; or pass a number/URL
@@ -73,13 +75,13 @@ Before review, write the change's [blast radius](references/review-and-release.m
 
 Never game a gate: no skipping, deleting or loosening tests, no raising timeouts or thresholds, no `--no-verify`, no disabling a check to get green. See [review and release](references/review-and-release.md) for the full list and for CI diagnosis. When the wait for checks is what slows every loop, [fast CI](references/ci-speed.md) measures the pipeline and shortens it as a separate change. No check is weakened: PRs run the tests the diff can reach and the default branch still runs them all.
 
-## 4. Choose verification for the risk
+## Choose verification for the risk
 
 Run required checks and exercise the affected behavior: verification means running the change, and tests come second. [Verification](references/verification.md) picks the test that can fail (end to end first, property tests for rules that must always hold, differential tests for rewrites), reads review rules from the base branch, and runs the checklist items the diff triggers. After three rounds on the same failing check, stop and hand it to a person with the evidence. A routine change with decisive deterministic evidence needs no extra model loop. Use a fresh reviewer for subjective quality, security, money, migrations or uncertainty that the checks do not settle; preserve any repository requirement for review. Give it the PR, acceptance criteria and how to run the app, without your conclusions. It should return **PASS**, **PASS with notes** or **FAIL**, with source evidence and any limits.
 
 A verdict covers the head it examined. After a later push, refresh checks and review for the affected paths. Report whether verification used deterministic checks, an independent reviewer or self-assessment; never label the author's check independent. "Not verified" is a valid entry: write it in the PR body where the next reader finds it.
 
-## 5. Check the experience
+## Check the experience
 
 For UI changes, capture before merge and look:
 
@@ -89,7 +91,7 @@ node <skill-dir>/scripts/shoot.mjs https://preview-url.example --full
 
 390 and 1440, light and dark. Include the states the change touches (empty, error, signed in). Attach or link the key screenshots in the PR when they help reviewers.
 
-## 6. Deliver
+## Deliver
 
 Merge only when the target requires it and the user has granted it (`oneshot`, or an explicit "merge it"). Immediately before merging, `git fetch` and re-read the PR with `pr-state.mjs`; never merge when it is BEHIND or DIRTY, or when base commits that landed after the last green run touch the PR's files. Merge with the repo's method, never `--admin` or another bypass, then read the PR back: a queued merge or armed auto-merge is not a merge. Deploy the way the repo deploys (CI on merge, a release script, a platform CLI). Then prove it is serving:
 
@@ -112,7 +114,7 @@ When asked whether a claimed release is real (before support tells a customer, b
 
 Then give: the verdict, each failed gate with its evidence, the ordered steps to make the claim true (fix, re-run checks on the deployed commit, verify serving, exercise the case), and an honest holding line for the person waiting. Scope claims to the evidence supplied: a missing passing run is not proof none ever existed, and a cached older SHA does not establish what the origin serves now.
 
-## 7. Report
+## Report
 
 ```
 Shipped to production: <one line of what users can now do>.

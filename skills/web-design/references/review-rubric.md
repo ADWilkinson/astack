@@ -42,7 +42,7 @@ At most twelve, ranked by impact. Each gives:
 - why it matters to the viewer;
 - the concrete fix.
 
-Mark each MUST-FIX or NICE-TO-HAVE. Then name the strengths the next pass must protect, so a fix does not break what works.
+Mark each finding "fix before shipping" or "optional". Then name the strengths the next pass must protect, so a fix does not break what works.
 
 ## Failure patterns
 
