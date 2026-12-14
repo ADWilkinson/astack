@@ -82,6 +82,30 @@ if (import.meta.main) {
     sh(["bash", "-c", command], { env: { ASTACK_PROMPT_FILE: prompt }, timeout: 60 * 60_000 });
   };
 
+  // Publishes the version at `sha` on main: package check, npm through the publish workflow, tag, GitHub release.
+  // Failures here leave main ahead of npm; the next run starts by finishing the job.
+  const release = async (version: string, sha: string, summary: string) => {
+    const ci = await until("the package check", 30, () => {
+      const run = JSON.parse(sh(["gh", "run", "list", "--workflow", "check.yml", "--commit", sha, "--limit", "1", "--json", "status,conclusion"], { allowFail: true }).out || "[]")[0];
+      return run?.status === "completed" ? run.conclusion as string : undefined;
+    });
+    if (ci !== "success") throw new Error(`package check on ${sha} concluded ${ci}; ${version} is on main but not published`);
+    sh(["gh", "workflow", "run", "publish.yml", "--ref", "main", "-f", "dry_run=false"]);
+    await until(`${PACKAGE}@${version} on npm`, 30, () => sh(["npm", "view", `${PACKAGE}@${version}`, "version", "--prefer-online"], { allowFail: true }).out.trim() === version ? true : undefined);
+
+    const work = mkdtempSync(resolve(tmpdir(), "astack-release-"));
+    const archive = resolve(work, sh(["npm", "pack", `${PACKAGE}@${version}`, "--pack-destination", work, "--silent"]).out.trim().split("\n").pop()!);
+    const notes = resolve(work, "notes.md");
+    writeFileSync(notes, readFileSync(resolve(root, "CHANGELOG.md"), "utf8").split(/^## /m).find(section => section.startsWith(`${version}\n`))?.slice(version.length).trim() ?? summary);
+    if (!git("tag", "--list", `v${version}`).trim()) git("tag", `v${version}`, sha);
+    git("push", "--quiet", "origin", `v${version}`);
+    if (sh(["gh", "release", "view", `v${version}`], { allowFail: true }).code !== 0) sh(["gh", "release", "create", `v${version}`, archive, "--title", `v${version}`, "--notes-file", notes, "--verify-tag"]);
+    sh(["bun", "run", "history"]);
+    if (git("status", "--porcelain").trim()) { git("commit", "--quiet", "-am", `chore: record ${version} release hashes`); git("push", "--quiet", "origin", "HEAD:main"); }
+    rmSync(work, { recursive: true, force: true });
+    if (process.env.ASTACK_AFTER_RELEASE_CMD) sh(["bash", "-c", process.env.ASTACK_AFTER_RELEASE_CMD], { env: { ASTACK_VERSION: version }, allowFail: true, timeout: 20 * 60_000 });
+  };
+
   try {
     if (git("status", "--porcelain").trim()) throw new Error("checkout is not clean");
     git("fetch", "--quiet", "--tags", "origin", "main");
@@ -89,6 +113,17 @@ if (import.meta.main) {
     git("merge", "--ff-only", "--quiet", "origin/main");
     if (git("rev-parse", "HEAD") !== git("rev-parse", "origin/main")) throw new Error("local main has commits origin does not");
     sh(["bun", "install", "--frozen-lockfile"], { allowFail: true });
+
+    // A version on main that npm does not have is an unfinished release, from an earlier run or a person. Finish it first.
+    const current = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")).version as string;
+    const registry = sh(["npm", "view", PACKAGE, "versions", "--json", "--prefer-online"]);
+    if (!(JSON.parse(registry.out) as string[]).includes(current)) {
+      const sha = git("rev-parse", "HEAD").trim();
+      if (dryRun) { finish("would-finish-release", { version: current, sha }, false); process.exit(0); }
+      await release(current, sha, `release ${current}`);
+      finish("released", { version: current, sha, resumed: true }, false);
+      process.exit(0);
+    }
 
     const scan = JSON.parse(sh(["bun", "scripts/scout.ts", "--state", seen, "--digest", digest]).out.trim().split("\n").pop()!);
     if (!scan.new) { finish("quiet", { failed: scan.failed, skipped: scan.skipped }); process.exit(0); }
@@ -137,25 +172,7 @@ if (import.meta.main) {
     const sha = git("rev-parse", "HEAD").trim();
     git("push", "--quiet", "origin", "HEAD:main");
 
-    // From here the change is public; failures below leave main ahead of npm and are reported, not undone.
-    const ci = await until("the package check", 30, () => {
-      const run = JSON.parse(sh(["gh", "run", "list", "--workflow", "check.yml", "--commit", sha, "--limit", "1", "--json", "status,conclusion"], { allowFail: true }).out || "[]")[0];
-      return run?.status === "completed" ? run.conclusion as string : undefined;
-    });
-    if (ci !== "success") throw new Error(`package check on ${sha} concluded ${ci}; ${version} is on main but not published`);
-    sh(["gh", "workflow", "run", "publish.yml", "--ref", "main", "-f", "dry_run=false"]);
-    await until(`${PACKAGE}@${version} on npm`, 30, () => sh(["npm", "view", `${PACKAGE}@${version}`, "version", "--prefer-online"], { allowFail: true }).out.trim() === version ? true : undefined);
-
-    const work = mkdtempSync(resolve(tmpdir(), "astack-release-"));
-    const archive = resolve(work, sh(["npm", "pack", `${PACKAGE}@${version}`, "--pack-destination", work, "--silent"]).out.trim().split("\n").pop()!);
-    const notes = resolve(work, "notes.md");
-    writeFileSync(notes, readFileSync(resolve(root, "CHANGELOG.md"), "utf8").split(/^## /m).find(section => section.startsWith(`${version}\n`))?.slice(version.length).trim() ?? summary);
-    git("tag", `v${version}`, sha); git("push", "--quiet", "origin", `v${version}`);
-    sh(["gh", "release", "create", `v${version}`, archive, "--title", `v${version}`, "--notes-file", notes, "--verify-tag"]);
-    sh(["bun", "run", "history"]);
-    if (git("status", "--porcelain").trim()) { git("commit", "--quiet", "-am", `chore: record ${version} release hashes`); git("push", "--quiet", "origin", "HEAD:main"); }
-    rmSync(work, { recursive: true, force: true });
-    if (process.env.ASTACK_AFTER_RELEASE_CMD) sh(["bash", "-c", process.env.ASTACK_AFTER_RELEASE_CMD], { env: { ASTACK_VERSION: version }, allowFail: true, timeout: 20 * 60_000 });
+    await release(version, sha, summary);
     finish("released", { version, sha, summary, new: scan.new });
   } catch (error) {
     // The seen file stays put, so the same items are offered again on the next run.
