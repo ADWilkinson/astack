@@ -127,7 +127,7 @@ if (import.meta.main) {
       process.exit(0);
     }
 
-    const scan = JSON.parse(sh(["bun", "scripts/scout.ts", "--state", seen, "--digest", digest]).out.trim().split("\n").pop()!);
+    const scan = JSON.parse(sh(["bun", "scripts/scout.ts", "--state", seen, "--digest", digest, "--window-days", String(Number(process.env.ASTACK_WINDOW_DAYS) || 7)]).out.trim().split("\n").pop()!);
     unread = [...scan.failed, ...scan.skipped];
     if (!scan.new) { finish("quiet"); process.exit(0); }
 
