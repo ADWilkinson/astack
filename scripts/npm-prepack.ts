@@ -29,7 +29,9 @@ export function prepareNpm(root: string): void {
     throw new Error("Commit intended changes before packing npm; the checkout must be clean");
   const tracked = new Set(run(["git", "ls-files", "-z"]).split("\0").filter(Boolean));
   run(["bun", "run", "build"]);
-  const pack = JSON.parse(run(["npm", "pack", "--dry-run", "--ignore-scripts", "--json"]));
+  // npm 10 and 11 print an array; npm 12 prints an object keyed by package name.
+  const packed = JSON.parse(run(["npm", "pack", "--dry-run", "--ignore-scripts", "--json"]));
+  const pack = Array.isArray(packed) ? packed : Object.values(packed) as { files: { path: string }[] }[];
   const errors = auditNpmFiles(root, pack[0].files.map((x: { path: string }) => x.path), tracked);
   if (errors.length) throw new Error(errors.join("\n"));
   console.error(`npm package audited: ${pack[0].files.length} committed entries and compiled CLI`);
