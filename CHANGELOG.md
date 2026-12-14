@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.5
+
+The README that ships with the package and shows on npm is reorganised. No skill text or script changed.
+
+- It opens with what astack is, then the reason it exists, and carries the isometric tool-chest scene the `web-graphics` skill drew.
+- Install is down to the one command and its flags. `status`, `update`, `doctor` and the daily releases have their own "Staying current" section.
+- The eval note no longer points at a version number from before the design skill learned to catch the cream-and-terracotta look.
+
 ## 0.16.4
 
 astack now keeps itself current. No skill text changed in this release; it is the first one published by the new pipeline.
