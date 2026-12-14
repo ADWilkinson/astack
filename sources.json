@@ -1,0 +1,36 @@
+{
+  "description": "Where astack looks for new practice. scripts/scout.ts reads this file once a day and reports only items it has not seen. Every entry is public. Add a source when a release credits it.",
+  "x": [
+    { "handle": "poteto", "who": "Lauren Tan", "why": "pstack, ambitious prompts, being empirical and the vocabulary post behind 0.16.0 and 0.16.1" },
+    { "handle": "trq212", "who": "Thariq Shihipar", "why": "Claude Code team; harness, skills and agent practice" },
+    { "handle": "bcherny", "who": "Boris Cherny", "why": "Claude Code lead; how the tool is meant to be used" },
+    { "handle": "_catwu", "who": "Cat Wu", "why": "Claude Code product; new capabilities and defaults" },
+    { "handle": "alexalbert__", "who": "Alex Albert", "why": "Anthropic; model and prompting guidance" },
+    { "handle": "claudeai", "who": "Claude", "why": "official product announcements" },
+    { "handle": "AnthropicAI", "who": "Anthropic", "why": "official research and engineering posts" },
+    { "handle": "OpenAIDevs", "who": "OpenAI Developers", "why": "official Codex and API announcements" },
+    { "handle": "thsottiaux", "who": "Tibo Sottiaux", "why": "Codex lead; agent defaults and practice" },
+    { "handle": "embirico", "who": "Alexander Embiricos", "why": "Codex product; workflows and releases" },
+    { "handle": "emilkowalski", "who": "Emil Kowalski", "why": "motion and mobile craft behind web-design's motion references" },
+    { "handle": "shadcn", "who": "shadcn", "why": "shadcn/improve handoff and vetting habits behind 0.11.0" },
+    { "handle": "pontusab", "who": "Pontus Abrahamsson", "why": "fast CI account behind ship's ci-speed reference" },
+    { "handle": "ziwenxu_", "who": "Ziwen Xu", "why": "vocabulary post behind 0.16.1" },
+    { "handle": "ayushsoni_io", "who": "Ayush Soni", "why": "named the late-2026 generated-UI tells in web-design's anti-patterns" }
+  ],
+  "feeds": [
+    { "id": "anthropic-site", "kind": "sitemap", "url": "https://www.anthropic.com/sitemap.xml", "include": "^https://www\\.anthropic\\.com/(news|engineering|research)/[^/]+$", "why": "Anthropic's official news, engineering and research posts" },
+    { "id": "claude-dev-blog", "kind": "feed", "url": "https://claude.dev/rss.xml", "why": "Anthropic's developer blog; the harness guidance behind 0.16.2 and 0.16.3" },
+    { "id": "claude-blog", "kind": "feed", "url": "https://claude.com/blog/rss.xml", "why": "Claude product blog" },
+    { "id": "claude-code-releases", "kind": "feed", "url": "https://github.com/anthropics/claude-code/releases.atom", "why": "Claude Code releases; skills, hooks and harness changes" },
+    { "id": "anthropic-skills", "kind": "feed", "url": "https://github.com/anthropics/skills/commits/main.atom", "why": "Anthropic's reference skills" },
+    { "id": "openai-news", "kind": "feed", "url": "https://openai.com/news/rss.xml", "why": "OpenAI's official blog" },
+    { "id": "openai-developers", "kind": "feed", "url": "https://developers.openai.com/rss.xml", "why": "OpenAI developer blog and guides" },
+    { "id": "codex-changelog", "kind": "feed", "url": "https://developers.openai.com/codex/changelog/rss.xml", "why": "Codex changelog" },
+    { "id": "codex-releases", "kind": "feed", "url": "https://github.com/openai/codex/releases.atom", "why": "Codex CLI releases" },
+    { "id": "openai-skills", "kind": "feed", "url": "https://github.com/openai/skills/commits/main.atom", "why": "OpenAI's reference skills" },
+    { "id": "cursor-plugins", "kind": "feed", "url": "https://github.com/cursor/plugins/commits/main.atom", "why": "pstack, credited in 0.16.0" },
+    { "id": "emilkowalski-skills", "kind": "feed", "url": "https://github.com/emilkowalski/skills/commits/main.atom", "why": "motion skills credited in 0.6.0, 0.10.0 and 0.13.0" },
+    { "id": "shadcn-improve", "kind": "feed", "url": "https://github.com/shadcn/improve/commits/main.atom", "why": "credited in 0.11.0" },
+    { "id": "langchain-design-agent", "kind": "feed", "url": "https://github.com/langchain-ai/design-agent/commits/main.atom", "why": "Content Studio review gates, credited in 0.7.0" }
+  ]
+}

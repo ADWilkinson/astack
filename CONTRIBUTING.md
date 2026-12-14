@@ -26,6 +26,10 @@ The routing and task evals need a model and a judge, so they are not in the gate
 
 Keep PRs to one idea. New skills need a real use case that a capable model gets wrong without them; see [SCOPE.md](SCOPE.md).
 
+## Daily maintenance run
+
+`scripts/self-improve.ts` scans [sources.json](https://github.com/ADWilkinson/astack/blob/main/sources.json) once a day and can release a patch on its own, limited to prose and version fields and gated by `bun run check` and an independent review. [docs/self-improvement.md](docs/self-improvement.md) describes it. Pull `main` before you start work.
+
 ## Publish to npm
 
 Bump the version with its changelog and merge to `main`, then wait for `Check package` on that commit. Publish through the `publish.yml` workflow, which authenticates with npm trusted publishing and uses no npm token. It runs only from `main`, requires a green check on the exact commit, and npm refuses an existing version. Check first with the default dry run:
