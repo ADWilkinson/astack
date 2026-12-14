@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.4
+
+astack now keeps itself current. No skill text changed in this release; it is the first one published by the new pipeline.
+
+- A daily run scans the sources in [sources.json](https://github.com/ADWilkinson/astack/blob/main/sources.json): the X profiles and repositories earlier releases credit, plus the official Anthropic and OpenAI blogs and the Claude Code and Codex changelogs. A day with nothing new uses no model.
+- When something is new, one model run decides whether it meets the bar in `SCOPE.md`. Most days it changes nothing. A change must pass a fixed gate (prose and version fields only, no new link hosts, no install or bypass wording), `bun run check` and an independent review against the cited page before it is committed, published through trusted publishing and tagged.
+- The README says how to follow the releases: schedule `npx astack-skills@latest update --agent all`. [docs/self-improvement.md](docs/self-improvement.md) describes the run and its limits.
+
 ## 0.16.3
 
 Four more changes from the audit against Anthropic's [Unhobbling agent harnesses](https://claude.dev/blog/unhobbling-agent-harnesses/) guidance. No safety rule changed: approvals, the merge gate, never `--admin` and the ask-first list read as before.

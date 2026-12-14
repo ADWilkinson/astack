@@ -73,7 +73,7 @@ async function fetchText(url: string) {
 }
 
 function birdPosts(handle: string): Post[] {
-  const run = Bun.spawnSync(["bird", "user-tweets", handle, "-n", "40", "--json"], { stdout: "pipe", stderr: "pipe", timeout: 90_000 });
+  const run = Bun.spawnSync(["bird", "user-tweets", handle, "-n", "20", "--json"], { stdout: "pipe", stderr: "pipe", timeout: 90_000 });
   if (run.exitCode !== 0) throw new Error(`bird exited ${run.exitCode}: ${run.stderr.toString().trim().split("\n").pop() ?? ""}`);
   const data = JSON.parse(run.stdout.toString());
   return Array.isArray(data) ? data : data.tweets ?? [];

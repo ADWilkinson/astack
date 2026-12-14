@@ -67,10 +67,12 @@ if (import.meta.main) {
   if (!args.includes("--state-dir")) throw new Error("--state-dir is required");
   mkdirSync(resolve(stateDir, "rejected"), { recursive: true });
   const seen = resolve(stateDir, "seen.json"), digest = resolve(stateDir, "digest.md"), decision = resolve(stateDir, "decision.md"), verdict = resolve(stateDir, "verdict.md");
+  // Sources that could not be read today. They are not marked seen, so they are offered again tomorrow.
+  let unread: string[] = [];
   const today = new Date().toISOString().slice(0, 10);
   const finish = (outcome: string, detail: Record<string, unknown> = {}, advance = true) => {
     if (advance && !dryRun && existsSync(`${seen}.next`)) renameSync(`${seen}.next`, seen);
-    const status = { at: new Date().toISOString(), outcome, dryRun, ...detail };
+    const status = { at: new Date().toISOString(), outcome, dryRun, ...detail, ...(unread.length ? { unread } : {}) };
     writeFileSync(resolve(stateDir, "status.json"), `${JSON.stringify(status, null, 1)}\n`);
     console.log(JSON.stringify(status));
   };
@@ -126,7 +128,8 @@ if (import.meta.main) {
     }
 
     const scan = JSON.parse(sh(["bun", "scripts/scout.ts", "--state", seen, "--digest", digest]).out.trim().split("\n").pop()!);
-    if (!scan.new) { finish("quiet", { failed: scan.failed, skipped: scan.skipped }); process.exit(0); }
+    unread = [...scan.failed, ...scan.skipped];
+    if (!scan.new) { finish("quiet"); process.exit(0); }
 
     for (const file of [decision, verdict]) rmSync(file, { force: true });
     model("WRITER", "improve-prompt.md", process.env.ASTACK_WRITER_CMD);

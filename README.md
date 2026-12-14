@@ -33,6 +33,8 @@ npx astack-skills@latest update --agent all
 npx astack-skills@latest doctor
 ```
 
+Patch releases can land on any day. A daily run reads the people and projects these skills are built from ([sources.json](https://github.com/ADWilkinson/astack/blob/main/sources.json): the official Anthropic and OpenAI blogs and changelogs, and the practitioners credited in the changelog), and when something makes a skill wrong or better it updates the skill and publishes. A second model reviews every change against the cited page first, and the run can only touch prose, never scripts or the CLI. [How it works](docs/self-improvement.md). To follow along, put the `update` line above on a schedule; it keeps the copies you edited.
+
 `status` marks each skill `matching`, `upgrade`, `modified` or `missing`. `doctor` says which scripts this machine can run and what is installed where. Cursor reads the Claude and Codex folders; `--agent cursor` installs into `.cursor/skills` if you prefer. Use `--scope global` for a home install and `--json` for machine-readable results.
 
 ### Try one skill on your README
