@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.6
+
+Two lines in the shared verification reference, from Eric Zakariasson's [prompt for rebuilding a repository's development lifecycle](https://x.com/ericzakariasson/status/2132605256504955043) around coding agents. Most of it was already covered.
+
+- For a bug, the evidence that will prove the fix is named and the fault captured before the fix is written.
+- A rule that has earned its place goes to the highest level that can hold it: an API or type that rules the mistake out, then a check, then a sentence. The old line started at the check.
+- `sources.json` adds the author, so the daily run reads the rest.
+- Checked with three runs of each version on one synthetic bug request: with the new text all three named the proof and captured the fault before the fix; with the old text none did both. A small sample, on one model.
+
 ## 0.16.5
 
 The README that ships with the package and shows on npm is reorganised. No skill text or script changed.

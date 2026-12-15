@@ -11,6 +11,8 @@ Verification means using the thing that changed. Tests come second.
 - Write down how to start and exercise the app once, where the next agent finds it: a project `verify` skill, a script or a section of AGENTS.md next to the code it covers. Make it fast and make it work on a cold checkout. A slow or unreliable start-up is skipped, and then nothing is verified.
 - A feature map (features, paths, shortcuts, selectors, expected results) guides the walk and is the rubric for grading it. Keep it with the code.
 
+For a bug, say what will prove the fix before writing it: the command, screen or query that shows the fault now, and what it must show afterwards. Capture the "now" first. Evidence chosen after the fix tends to be whatever the fix happens to pass.
+
 ## Pick the test that can fail
 
 | Kind | Use when | What it states |
@@ -65,6 +67,6 @@ When a bug got past the checks, ask whether a reviewer reading the diff could ha
 
 - A candidate rule must have recurred (two or more PRs, review comments or reverts) and be detectable from a diff.
 - Try to disprove it before adding it: find the cases where it would flag correct code.
-- Prefer a check to a sentence. A hook, lint rule or test runs every time, and a line in a long file gets skipped.
+- Put the rule at the highest level that can hold it. First an API or type that makes the mistake impossible to write, then a check (a hook, lint rule or test) that runs every time, then a sentence in a rules file, which gets skipped. A comment repeated across reviews is the weakest form: move it up.
 - Grade the checks on what mattered: bugs that reached users and reverts, set against changes of similar size that stayed clean, so a stricter reviewer does not win by flagging everything.
 - When adding a rule, look for one to remove. Rules, checklist items and tests that have caught nothing since they were added cost attention on every run.
