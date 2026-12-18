@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.7
+
+Corrected `context`'s source-trust rule so fetched material is treated as evidence, and code offered by a source is inspected rather than run. Prompted by Emil Kowalski's [ui-research security correction](https://github.com/emilkowalski/skills/commit/82d613b20ae1ef6e8c1951232d8f8edabf784f95).
+
 ## 0.16.6
 
 Two lines in the shared verification reference, from Eric Zakariasson's [prompt for rebuilding a repository's development lifecycle](https://x.com/ericzakariasson/status/2132605256504955043) around coding agents. Most of it was already covered.
