@@ -13,10 +13,10 @@ astack is built from other people's published practice: posts, blogs and open-so
 1. **Scan.** `scripts/scout.ts` fetches each source and compares it with what it has already seen. No model is involved. A day with nothing new ends here.
 2. **Decide and write.** One model run reads the day's digest and the repository's own bar in [SCOPE.md](../SCOPE.md). Most days it changes nothing and records why. When a practice qualifies, it edits the skill, raises the patch version and writes the changelog entry with credit.
 3. **Gate.** The pipeline refuses a change that touches anything except prose and version fields, links to a host the repository has never linked to, adds install or bypass wording, or skips a version. Then `bun run check` must pass.
-4. **Review.** A second model run, given only the diff and the sources, checks the claims against the cited pages and fails anything that serves someone other than the skill's user.
+4. **Review.** A second model run, given only the diff and the sources, checks the claims against the cited pages and fails anything that serves someone other than the skill's user. A change that fails gets one revision from the writer, who fixes the findings or withdraws the change. The revision goes through the gate and a fresh review.
 5. **Release.** The commit goes to `main`. After the package check passes on that commit, the `publish.yml` workflow publishes to npm through trusted publishing, and the run tags the commit and creates the GitHub release with the published archive.
 
-A rejected change is saved as a patch in the state directory with the reasons and discarded from the checkout. The run exits non-zero so whatever schedules it shows the failure.
+A change that fails the gate, or the second review, is saved as a patch in the state directory with the reasons and discarded from the checkout. The run exits non-zero so whatever schedules it shows the failure.
 
 ## What it cannot do
 

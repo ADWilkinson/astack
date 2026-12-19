@@ -81,7 +81,8 @@ if (import.meta.main) {
     if (!command) throw new Error(`ASTACK_${role}_CMD is not set`);
     const prompt = resolve(stateDir, `${role.toLowerCase()}-prompt.md`);
     writeFileSync(prompt, readFileSync(resolve(root, "scripts", template), "utf8").replaceAll("{{DIGEST}}", digest).replaceAll("{{DECISION}}", decision).replaceAll("{{VERDICT}}", verdict));
-    sh(["bash", "-c", command], { env: { ASTACK_PROMPT_FILE: prompt }, timeout: 60 * 60_000 });
+    // A half-finished edit left behind would stop every later run at the clean-checkout test.
+    try { sh(["bash", "-c", command], { env: { ASTACK_PROMPT_FILE: prompt }, timeout: 60 * 60_000 }); } catch (error) { discard(); throw error; }
   };
 
   // Publishes the version at `sha` on main: package check, npm through the publish workflow, tag, GitHub release.
@@ -133,12 +134,8 @@ if (import.meta.main) {
 
     for (const file of [decision, verdict]) rmSync(file, { force: true });
     model("WRITER", "improve-prompt.md", process.env.ASTACK_WRITER_CMD);
-    const reason = existsSync(decision) ? readFileSync(decision, "utf8").trim() : "";
-    const files = git("status", "--porcelain", "--untracked-files=all").split("\n").filter(Boolean).map(line => line.slice(3).replace(/^"|"$/g, "").split(" -> ").pop()!);
-    if (!files.length) { finish("noop", { new: scan.new, reason: reason.split("\n")[0] ?? "" }); process.exit(0); }
-
-    git("add", "--intent-to-add", "--", ".");
-    const patch = git("diff", "HEAD");
+    // A change the reviewer fails gets one revision, which then faces every gate and a fresh review. A second failure is final.
+    let reason = "", patch = "", version = "";
     const reject = (problems: string[]) => {
       writeFileSync(resolve(stateDir, "rejected", `${today}.patch`), patch);
       writeFileSync(resolve(stateDir, "rejected", `${today}.md`), `${problems.join("\n")}\n\n${reason}\n`);
@@ -146,28 +143,44 @@ if (import.meta.main) {
       finish("rejected", { new: scan.new, problems });
       process.exit(2);
     };
-    const tracked = git("ls-files", "-z", "--", "*.md", "sources.json").split("\0").filter(Boolean);
-    const head = (file: string) => sh(["git", "show", `HEAD:${file}`], { allowFail: true }).out;
-    const versioned = files.filter(file => VERSION_ONLY.test(file) || file === "package.json");
-    const checked = gate({ files, added: patch.split("\n").filter(line => line.startsWith("+") && !line.startsWith("+++")).map(line => line.slice(1)),
-      before: Object.fromEntries(versioned.map(file => [file, head(file)])), after: Object.fromEntries(versioned.map(file => [file, existsSync(resolve(root, file)) ? readFileSync(resolve(root, file), "utf8") : ""])),
-      knownHosts: new Set(tracked.flatMap(file => hosts(head(file)))), changelog: readFileSync(resolve(root, "CHANGELOG.md"), "utf8") });
-    if (!reason.startsWith("RELEASE:")) checked.problems.push("decision file does not start with RELEASE:");
-    const version = checked.version!;
-    if (!checked.problems.length && sh(["npm", "view", `${PACKAGE}@${version}`, "version"], { allowFail: true }).out.trim() === version) checked.problems.push(`${version} is already on npm`);
-    if (checked.problems.length) reject(checked.problems);
-    const check = sh(["bun", "run", "check"], { allowFail: true, timeout: 20 * 60_000 });
-    if (check.code !== 0) reject([`bun run check failed: ${(check.err || check.out).trim().slice(-800)}`]);
-    model("REVIEWER", "review-prompt.md", process.env.ASTACK_REVIEWER_CMD);
-    const ruling = existsSync(verdict) ? readFileSync(verdict, "utf8").trim() : "";
-    if (ruling.split("\n")[0]?.trim() !== "PASS") reject([`review: ${ruling.slice(0, 1500) || "no verdict written"}`]);
-    if (git("diff", "HEAD") !== patch) reject(["the checkout changed during review"]);
+    let firstReview: string | undefined;
+    for (;;) {
+      git("reset", "--quiet");
+      reason = existsSync(decision) ? readFileSync(decision, "utf8").trim() : "";
+      const files = git("status", "--porcelain", "--untracked-files=all").split("\n").filter(Boolean).map(line => line.slice(3).replace(/^"|"$/g, "").split(" -> ").pop()!);
+      if (!files.length) { finish("noop", { new: scan.new, reason: reason.split("\n")[0] ?? "", ...(firstReview ? { firstReview } : {}) }); process.exit(0); }
+
+      git("add", "--intent-to-add", "--", ".");
+      patch = git("diff", "HEAD");
+      const tracked = git("ls-files", "-z", "--", "*.md", "sources.json").split("\0").filter(Boolean);
+      const head = (file: string) => sh(["git", "show", `HEAD:${file}`], { allowFail: true }).out;
+      const versioned = files.filter(file => VERSION_ONLY.test(file) || file === "package.json");
+      const checked = gate({ files, added: patch.split("\n").filter(line => line.startsWith("+") && !line.startsWith("+++")).map(line => line.slice(1)),
+        before: Object.fromEntries(versioned.map(file => [file, head(file)])), after: Object.fromEntries(versioned.map(file => [file, existsSync(resolve(root, file)) ? readFileSync(resolve(root, file), "utf8") : ""])),
+        knownHosts: new Set(tracked.flatMap(file => hosts(head(file)))), changelog: readFileSync(resolve(root, "CHANGELOG.md"), "utf8") });
+      if (!reason.startsWith("RELEASE:")) checked.problems.push("decision file does not start with RELEASE:");
+      version = checked.version!;
+      if (!checked.problems.length && sh(["npm", "view", `${PACKAGE}@${version}`, "version"], { allowFail: true }).out.trim() === version) checked.problems.push(`${version} is already on npm`);
+      if (checked.problems.length) reject(checked.problems);
+      const check = sh(["bun", "run", "check"], { allowFail: true, timeout: 20 * 60_000 });
+      if (check.code !== 0) reject([`bun run check failed: ${(check.err || check.out).trim().slice(-800)}`]);
+      rmSync(verdict, { force: true });
+      model("REVIEWER", "review-prompt.md", process.env.ASTACK_REVIEWER_CMD);
+      const ruling = existsSync(verdict) ? readFileSync(verdict, "utf8").trim() : "";
+      if (git("diff", "HEAD") !== patch) reject(["the checkout changed during review"]);
+      const outcome = ruling.split("\n")[0]?.trim();
+      if (outcome === "PASS") break;
+      // Only a written FAIL has findings to revise against.
+      if (outcome !== "FAIL" || firstReview) reject([`review: ${ruling.slice(0, 1500) || "no verdict written"}`]);
+      firstReview = ruling.slice(0, 1500);
+      model("WRITER", "revise-prompt.md", process.env.ASTACK_WRITER_CMD);
+    }
 
     const summary = reason.split("\n")[0]!.replace(/^RELEASE:\s*/, "").replace(/[^\x20-\x7e]/g, "").replace(/\.$/, "").slice(0, 70).trim() || "fold new source material into the skills";
     if (dryRun) {
       writeFileSync(resolve(stateDir, "dry-run.patch"), patch);
       discard();
-      finish("would-release", { version, summary, new: scan.new });
+      finish("would-release", { version, summary, new: scan.new, ...(firstReview ? { firstReview } : {}) });
       process.exit(0);
     }
     git("add", "-A");
@@ -176,7 +189,7 @@ if (import.meta.main) {
     git("push", "--quiet", "origin", "HEAD:main");
 
     await release(version, sha, summary);
-    finish("released", { version, sha, summary, new: scan.new });
+    finish("released", { version, sha, summary, new: scan.new, ...(firstReview ? { firstReview } : {}) });
   } catch (error) {
     // The seen file stays put, so the same items are offered again on the next run.
     finish("failed", { error: (error as Error).message }, false);
