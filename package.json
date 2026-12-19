@@ -7,7 +7,7 @@
   "funding": "https://github.com/sponsors/ADWilkinson",
   "license": "MIT",
   "repository": "https://github.com/ADWilkinson/astack",
-  "packageManager": "bun@1.4.2",
+  "packageManager": "bun@1.4.5",
   "scripts": {
     "check": "bun scripts/check.ts && bun test --timeout 30000 tests/package.test.ts tests/install.test.ts tests/self-improve.test.ts && bun scripts/smoke.ts && node evals/tasks/modern-web/runner-contract.mjs",
     "smoke": "bun scripts/smoke.ts",
