@@ -8,13 +8,17 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+const SETTLE = 180_000;
 const HELP = `pr-state: what stands between this PR and merge
 
 Usage:
   node pr-state.mjs [PR number or URL] [--repo OWNER/NAME] [--json]
   node pr-state.mjs [PR] --watch [--interval SECONDS] [--timeout SECONDS]
 
-Without a PR argument, uses the PR for the current branch.
+Without a PR argument, uses the PR for the current branch. When a check ran more
+than once on the head, the newest run counts. A head with no checks at all is
+pending for ${SETTLE / 60000} minutes after the PR last changed, then ready: CI may not have
+started yet, or the repository may have none.
 
 One-shot exit code: 0 ready, 2 blocked or pending, 1 error.
 
@@ -40,21 +44,27 @@ function die(msg) { process.stderr.write(`pr-state: ${msg}\n`); process.exit(1);
 const json = flag("--json"), watch = flag("--watch");
 const interval = opt("--interval", 30), timeout = opt("--timeout", 3600);
 const valued = new Set(["--repo", "--interval", "--timeout"]);
-const target = args.find((a, i) => !a.startsWith("--") && !valued.has(args[i - 1]));
-const repoArg = args.includes("--repo") ? args[args.indexOf("--repo") + 1] : undefined;
+const [target, ...extra] = args.filter((a, i) => !a.startsWith("--") && !valued.has(args[i - 1]));
+const repoArg = args.includes("--repo") ? args[args.indexOf("--repo") + 1] ?? "" : undefined;
 for (const a of args) if (a.startsWith("--") && !["--json", "--watch", "--help", ...valued].includes(a)) die(`unknown option ${a}`);
+if (extra.length) die(`one PR at a time: ${target} and ${extra[0]}`);
+if (repoArg !== undefined && !/^[^/\s-][^/\s]*\/[^/\s]+$/.test(repoArg)) die("--repo needs OWNER/NAME");
 
 function gh(argv) {
   try { return execFileSync("gh", argv, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 << 20 }); }
-  catch (e) { throw new Error((e.stderr || e.message).toString().trim()); }
+  catch (e) {
+    if (e.code === "ENOENT") throw new Error("the GitHub CLI (gh) is not on PATH; install it and run gh auth login");
+    throw new Error((e.stderr || e.message).toString().trim());
+  }
 }
 
 const query = `query($owner:String!,$name:String!,$number:Int!,$after:String){
   repository(owner:$owner,name:$name){ pullRequest(number:$number){
     commits(last:1){ nodes{ commit{ oid statusCheckRollup{ contexts(first:100){ pageInfo{ hasNextPage } nodes{
       __typename
-      ... on CheckRun{ name status conclusion detailsUrl isRequired(pullRequestNumber:$number) checkSuite{ workflowRun{ databaseId } } }
-      ... on StatusContext{ context state targetUrl isRequired(pullRequestNumber:$number) }
+      ... on CheckRun{ name status conclusion startedAt detailsUrl isRequired(pullRequestNumber:$number)
+        checkSuite{ workflowRun{ databaseId event workflow{ name } } } }
+      ... on StatusContext{ context state createdAt targetUrl isRequired(pullRequestNumber:$number) }
     } } } } } }
     reviewThreads(first:100, after:$after){ pageInfo{ hasNextPage endCursor } nodes{
       id isResolved isOutdated path line originalLine
@@ -64,7 +74,21 @@ const query = `query($owner:String!,$name:String!,$number:Int!,$after:String){
 
 const passing = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
 const pendingStates = new Set(["QUEUED", "IN_PROGRESS", "PENDING", "WAITING", "REQUESTED", "EXPECTED"]);
+const rank = c => passing.has(c.state) ? 0 : pendingStates.has(c.state) ? 1 : 2;
 let requiredContexts = null;   // from branch protection, read once; null when not readable
+
+// A re-run reports beside the run it replaces, and a cancelled run beside the one that superseded it. Keep the
+// newest of each name, workflow and event, as GitHub does. One that is queued has no start time yet: it is newest.
+const checkKey = c => [c.workflow, c.name, c.event].join("\n");
+function latest(checks) {
+  const at = c => c.startedAt ? Date.parse(c.startedAt) : pendingStates.has(c.state) ? Infinity : 0;
+  const kept = new Map();
+  for (const c of checks) { const held = kept.get(checkKey(c)); if (!held || at(c) >= at(held)) kept.set(checkKey(c), c); }
+  const all = [...kept.values()];
+  // Two workflows can each have a "build"; say which one only then.
+  for (const c of all) c.label = c.workflow && all.some(x => x !== c && x.name === c.name) ? `${c.workflow} / ${c.name} (${c.event})` : c.name;
+  return { total: all.length, failed: all.filter(c => rank(c) === 2), pending: all.filter(c => rank(c) === 1), all };
+}
 
 // GraphQL (and so `gh pr view`) has its own rate limit; REST usually still has room.
 const rateLimited = e => /rate limit|RATE_LIMITED|secondary rate/i.test(e.message);
@@ -76,7 +100,7 @@ function restTarget() {
     if (repoArg) [owner, name] = repoArg.split("/");
     else {
       const remote = execFileSync("git", ["remote", "get-url", "origin"], { encoding: "utf8" }).trim();
-      [, owner, name] = /github\.com[:/]([^/]+)\/([^/.]+)(?:\.git)?$/.exec(remote) ?? [];
+      [, owner, name] = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(remote) ?? [];
     }
     if (target && /^\d+$/.test(target)) number = target;
     else {
@@ -92,12 +116,18 @@ function readRest() {
   const p = JSON.parse(gh(["api", `repos/${owner}/${name}/pulls/${number}`]));
   const runs = JSON.parse(gh(["api", `repos/${owner}/${name}/commits/${p.head.sha}/check-runs?per_page=100`])).check_runs ?? [];
   const statuses = JSON.parse(gh(["api", `repos/${owner}/${name}/commits/${p.head.sha}/status`])).statuses ?? [];
-  const all = [
-    ...runs.map(r => ({ name: r.name, state: r.status === "completed" ? (r.conclusion ?? "unknown").toUpperCase() : r.status.toUpperCase(), required: null, url: r.html_url, runId: /\/runs\/(\d+)/.exec(r.details_url ?? "")?.[1] ?? null })),
-    ...statuses.map(x => ({ name: x.context, state: x.state.toUpperCase(), required: null, url: x.target_url, runId: null })),
-  ];
-  const rank = c => passing.has(c.state) ? 0 : pendingStates.has(c.state) ? 1 : 2;
-  const failed = all.filter(c => rank(c) === 2), pending = all.filter(c => rank(c) === 1);
+  let workflows = new Map();
+  try { workflows = new Map(JSON.parse(gh(["api", `repos/${owner}/${name}/actions/runs?head_sha=${p.head.sha}&per_page=100`])).workflow_runs.map(w => [String(w.id), w])); }
+  catch { /* no Actions, or no permission to read it: checks are told apart by name alone */ }
+  const checks = latest([
+    ...runs.map(r => {
+      const runId = /\/runs\/(\d+)/.exec(r.details_url ?? "")?.[1] ?? null, from = workflows.get(runId);
+      return { name: r.name, workflow: from?.name ?? null, event: from?.event ?? null, startedAt: r.started_at,
+        state: (r.status === "completed" ? r.conclusion ?? "unknown" : r.status).toUpperCase(), required: null, url: r.html_url, runId };
+    }),
+    ...statuses.map(x => ({ name: x.context, workflow: null, event: null, startedAt: x.created_at, state: x.state.toUpperCase(), required: null, url: x.target_url, runId: null })),
+  ]);
+  const { failed, pending } = checks;
   const state = p.merged ? "MERGED" : p.state.toUpperCase();
   const mergeState = (p.mergeable_state ?? "unknown").toUpperCase();
   const blockers = ["GraphQL rate limit reached: review threads and review decision not read (REST fallback)"];
@@ -110,7 +140,7 @@ function readRest() {
   if (mergeState === "BLOCKED") blockers.push("branch protection blocks merge (required review or check)");
   return { pr: p.html_url, owner, name, number: p.number, state, head: p.head.sha, base: p.base.sha,
     branch: `${p.head.ref} -> ${p.base.ref}`, reviewDecision: "UNKNOWN", mergeable: p.mergeable === null ? "UNKNOWN" : p.mergeable ? "MERGEABLE" : "CONFLICTING",
-    mergeState, isDraft: p.draft, checks: { total: all.length, failed, pending, all }, unresolvedThreads: [], blockers, ready: false, degraded: true };
+    mergeState, isDraft: p.draft, checks, unresolvedThreads: [], blockers, ready: false, degraded: true };
 }
 
 function read() {
@@ -121,7 +151,7 @@ function read() {
 
 function readGraphql() {
   const viewArgs = ["pr", "view", ...(target ? [target] : []), "--json",
-    "number,url,headRefOid,headRefName,baseRefName,baseRefOid,isDraft,state,mergeable,mergeStateStatus,reviewDecision"];
+    "number,url,headRefOid,headRefName,baseRefName,baseRefOid,isDraft,state,mergeable,mergeStateStatus,reviewDecision,updatedAt"];
   if (repoArg) viewArgs.push("--repo", repoArg);
   const pr = JSON.parse(gh(viewArgs));
   const [, owner, name] = /github\.com\/([^/]+)\/([^/]+)\/pull\//.exec(pr.url) ?? [];
@@ -140,17 +170,15 @@ function readGraphql() {
     catch { requiredContexts = []; /* no protection, or no permission to read it */ }
   }
 
-  const checks = (commit?.statusCheckRollup?.contexts.nodes ?? []).map(c => c.__typename === "CheckRun"
-    ? { name: c.name, state: c.status === "COMPLETED" ? (c.conclusion ?? "UNKNOWN") : c.status, required: c.isRequired, url: c.detailsUrl, runId: c.checkSuite?.workflowRun?.databaseId ?? null }
-    : { name: c.context, state: c.state, required: c.isRequired, url: c.targetUrl, runId: null });
+  const reported = (commit?.statusCheckRollup?.contexts.nodes ?? []).map(c => {
+    if (c.__typename !== "CheckRun") return { name: c.context, workflow: null, event: null, startedAt: c.createdAt, state: c.state, required: c.isRequired, url: c.targetUrl, runId: null };
+    const from = c.checkSuite?.workflowRun;
+    return { name: c.name, workflow: from?.workflow?.name ?? null, event: from?.event ?? null, startedAt: c.startedAt,
+      state: c.status === "COMPLETED" ? (c.conclusion ?? "UNKNOWN") : c.status, required: c.isRequired, url: c.detailsUrl, runId: from?.databaseId ?? null };
+  });
   // A required check that has not started yet does not appear in the rollup at all.
-  for (const ctx of requiredContexts) if (!checks.some(c => c.name === ctx)) checks.push({ name: ctx, state: "EXPECTED", required: true, url: null, runId: null });
-  // The same check can report more than once (re-runs); keep the worst result.
-  const rank = c => passing.has(c.state) ? 0 : pendingStates.has(c.state) ? 1 : 2;
-  const byName = new Map();
-  for (const c of checks) if (!byName.has(c.name) || rank(c) > rank(byName.get(c.name))) byName.set(c.name, c);
-  const all = [...byName.values()];
-  const failed = all.filter(c => rank(c) === 2), pending = all.filter(c => rank(c) === 1);
+  for (const ctx of requiredContexts) if (!reported.some(c => c.name === ctx)) reported.push({ name: ctx, workflow: null, event: null, startedAt: null, state: "EXPECTED", required: true, url: null, runId: null });
+  const checks = latest(reported), { failed, pending } = checks;
   const open = threads.filter(t => !t.isResolved).map(t => ({
     path: t.path, line: t.line ?? t.originalLine, outdated: t.isOutdated, id: t.id,
     comments: t.comments.nodes.map(c => ({ author: c.author?.login ?? "ghost", body: c.body.trim(), url: c.url, at: c.createdAt })),
@@ -163,6 +191,7 @@ function readGraphql() {
   if (commit && commit.oid !== pr.headRefOid) blockers.push("check rollup is not for the current head; re-read");
   if (failed.length) blockers.push(`${failed.length} failing check(s)`);
   if (pending.length) blockers.push(`${pending.length} pending check(s)`);
+  if (!checks.total && pr.state === "OPEN" && Date.now() - Date.parse(pr.updatedAt) < SETTLE) blockers.push("no check has reported on this head yet; re-read in a few minutes");
   if (open.length) blockers.push(`${open.length} unresolved review thread(s)`);
   if (commit?.statusCheckRollup?.contexts.pageInfo.hasNextPage) blockers.push("more than 100 checks; only the first 100 were read (gh pr checks for the rest)");
   if (pr.reviewDecision === "CHANGES_REQUESTED") blockers.push("changes requested");
@@ -177,14 +206,14 @@ function readGraphql() {
   return { pr: pr.url, owner, name, number: pr.number, state: pr.state, head: pr.headRefOid, base: pr.baseRefOid,
     branch: `${pr.headRefName} -> ${pr.baseRefName}`, reviewDecision: pr.reviewDecision || "NONE",
     mergeable: pr.mergeable, mergeState: pr.mergeStateStatus, isDraft: pr.isDraft,
-    checks: { total: all.length, failed, pending, all }, unresolvedThreads: open, blockers, ready: blockers.length === 0 };
+    checks, unresolvedThreads: open, blockers, ready: blockers.length === 0 };
 }
 
 function render(r) {
   const out = [r.pr, `head ${r.head.slice(0, 12)}  ${r.branch}  review: ${r.reviewDecision}  merge: ${r.mergeState}`,
-    `checks: ${r.checks.total - r.checks.failed.length - r.checks.pending.length}/${r.checks.total} passing`];
-  for (const c of r.checks.failed) out.push(`  FAIL ${c.required ? "(required) " : ""}${c.name}  ${c.runId ? `gh run view ${c.runId} --log-failed` : c.url ?? ""}`);
-  for (const c of r.checks.pending) out.push(`  wait ${c.required ? "(required) " : ""}${c.name}${c.state === "EXPECTED" ? " (not started)" : ""}`);
+    r.checks.total ? `checks: ${r.checks.total - r.checks.failed.length - r.checks.pending.length}/${r.checks.total} passing` : "checks: none reported"];
+  for (const c of r.checks.failed) out.push(`  FAIL ${c.required ? "(required) " : ""}${c.label}  ${c.runId ? `gh run view ${c.runId} --log-failed` : c.url ?? ""}`);
+  for (const c of r.checks.pending) out.push(`  wait ${c.required ? "(required) " : ""}${c.label}${c.state === "EXPECTED" ? " (not started)" : ""}`);
   if (r.unresolvedThreads.length) out.push(`unresolved threads: ${r.unresolvedThreads.length}`);
   for (const t of r.unresolvedThreads) {
     out.push(`  ${t.path}:${t.line ?? "?"}${t.outdated ? " (outdated - check if still true)" : ""}`);
@@ -192,7 +221,7 @@ function render(r) {
     if (t.moreReplies) out.push(`    (+${t.moreReplies} more replies: open the thread)`);
     out.push(`    ${t.comments[0]?.url ?? ""}`);
   }
-  out.push(r.ready ? "READY: no blockers on this head" : `BLOCKED: ${r.blockers.join("; ")}`);
+  out.push(r.ready ? `READY: no blockers on this head${r.checks.total ? "" : "; no checks ran"}` : `BLOCKED: ${r.blockers.join("; ")}`);
   return out.join("\n") + "\n";
 }
 
@@ -218,24 +247,35 @@ for (let attempt = 0; ; attempt++) {
 // One watcher per PR, so two agents do not race on the same thread or merge.
 const stateDir = join(process.env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "astack");
 const lock = join(stateDir, `pr-${first.owner}-${first.name}-${first.number}.lock`);
+// EPERM: it exists and belongs to someone else.
+const running = pid => { try { return process.kill(pid, 0); } catch (e) { return e.code === "EPERM"; } };
 mkdirSync(stateDir, { recursive: true });
 try {
   const holder = Number(readFileSync(lock, "utf8"));
-  if (holder && holder !== process.pid) { try { process.kill(holder, 0); die(`another watcher (pid ${holder}) already holds ${first.pr}`); } catch (e) { if (e.code !== "ESRCH") throw e; } }
+  if (holder && holder !== process.pid && running(holder)) die(`another watcher (pid ${holder}) already holds ${first.pr}. If that process is something else, delete ${lock}`);
 } catch (e) { if (e.code !== "ENOENT") throw e; }
 writeFileSync(lock, String(process.pid));
 const release = () => rmSync(lock, { force: true });
 process.on("exit", release);
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => process.exit(130));
 
-const checkKey = c => `${c.name}`;
-const commentKeys = r => new Set(r.unresolvedThreads.flatMap(t => t.comments.map(c => c.url)));
+// Every comment seen so far. The REST fallback cannot read them, so until GraphQL has answered once there is
+// nothing to compare with, and a comment it returns may be weeks old.
+let seen = null;
+const comments = r => r.unresolvedThreads.flatMap(t => t.comments.map(c => ({ ...c, path: t.path, line: t.line })));
+function freshComments(r) {
+  if (r.degraded) return [];
+  const fresh = seen ? comments(r).filter(c => !seen.has(c.url)) : [];
+  seen = new Set([...seen ?? [], ...comments(r).map(c => c.url)]);
+  return fresh;
+}
+freshComments(first);
 emit("watching", `${first.pr} head ${first.head.slice(0, 7)}: ${first.ready ? "ready, confirming" : first.blockers.join("; ")}`);
 
 const actionNeeded = r => {
   const why = [];
   if (r.state === "CLOSED") why.push("PR was closed");
-  if (r.checks.failed.length) why.push(`failing: ${r.checks.failed.map(c => c.name).join(", ")}`);
+  if (r.checks.failed.length) why.push(`failing: ${r.checks.failed.map(c => c.label).join(", ")}`);
   if (r.reviewDecision === "CHANGES_REQUESTED") why.push("changes requested");
   if (r.mergeable === "CONFLICTING" || r.mergeState === "DIRTY") why.push("merge conflict");
   if (r.mergeState === "BEHIND") why.push("branch is behind base");
@@ -271,13 +311,13 @@ while (Date.now() < deadline) {
   const before = new Map(prev.checks.all.map(c => [checkKey(c), c.state]));
   for (const c of r.checks.all) {
     const was = before.get(checkKey(c));
-    if (was !== c.state && !pendingStates.has(c.state)) emit(passing.has(c.state) ? "pass" : "fail", `${c.name}${c.runId && !passing.has(c.state) ? `  gh run view ${c.runId} --log-failed` : ""}`);
+    if (was !== c.state && !pendingStates.has(c.state)) emit(passing.has(c.state) ? "pass" : "fail", `${c.label}${c.runId && !passing.has(c.state) ? `  gh run view ${c.runId} --log-failed` : ""}`);
   }
-  const seen = commentKeys(prev);
-  const fresh = r.unresolvedThreads.flatMap(t => t.comments.filter(c => !seen.has(c.url)).map(c => ({ ...c, path: t.path, line: t.line })));
+  const fresh = freshComments(r);
   for (const c of fresh) emit("comment", `@${c.author} on ${c.path}:${c.line ?? "?"}: ${c.body.split("\n")[0].slice(0, 140)}  ${c.url}`);
   if (r.mergeState !== prev.mergeState) emit("merge", `${prev.mergeState} -> ${r.mergeState}`);
-  if (r.reviewDecision !== prev.reviewDecision) emit("review", `${prev.reviewDecision} -> ${r.reviewDecision}`);
+  if (r.degraded !== prev.degraded) emit("read", r.degraded ? r.blockers[0] : `review threads readable again: ${r.ready ? "no blockers" : r.blockers.join("; ")}`);
+  else if (r.reviewDecision !== prev.reviewDecision) emit("review", `${prev.reviewDecision} -> ${r.reviewDecision}`);
 
   if (r.state === "MERGED") { emit("merged", r.pr); process.exit(0); }
   const why = actionNeeded(r);

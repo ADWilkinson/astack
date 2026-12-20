@@ -15,6 +15,11 @@ The scripts that drive a browser now share one helper, `chrome.mjs`, and an audi
 - `film` pads a short audio track instead of cutting the video to it.
 - `fi` refuses options it does not know and says why an icons file did not load.
 
+The checks that decide whether a change can merge or is live had the same kinds of fault:
+
+- `verify-live` refuses an empty `--expect`, `--contains` or `--absent`. An unset variable used to report SERVING. It compares text as a reader sees it, so an escaped apostrophe no longer hides old copy, accepts the short SHA a site shows, and gives up on a server that never answers.
+- `pr-state` counts the newest run of each check rather than the worst, so a check that failed and then passed on a re-run reads as passed. A head with no checks is pending for three minutes instead of ready at once. `--watch` no longer reports old comments as new after a rate limit.
+
 ## 0.16.7
 
 Corrected `context`'s source-trust rule so fetched material is treated as evidence, and code offered by a source is inspected rather than run. Prompted by Emil Kowalski's [ui-research security correction](https://github.com/emilkowalski/skills/commit/82d613b20ae1ef6e8c1951232d8f8edabf784f95).

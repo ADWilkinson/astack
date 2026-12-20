@@ -17,8 +17,9 @@ Validates the catalogue, all four plugin manifests, versions, picker metadata, t
 `bun test` is the full optional suite. In addition to the boundary tests it includes:
 
 - `tests/routing.test.ts`: the routing scorer rejects incomplete runs and reveals per-case flips even when totals tie.
-- `tests/scripts.test.ts`: every bundled script run the way a user runs it, against a local fixture server. The tests of the scripts that drive a browser need Chrome, and the film test needs ffmpeg too; they are skipped when those are missing. `pr-state.mjs` needs GitHub, so only its help path is exercised by that test.
+- `tests/scripts.test.ts`: every bundled script run the way a user runs it, against a local fixture server. The tests of the scripts that drive a browser need Chrome, and the film test needs ffmpeg too; they are skipped when those are missing.
 - `tests/browser.test.ts`: the pages the browser scripts once passed, failed or hung on by mistake, such as text a parent box cuts, an iframe that returns 404, an `alert()`, and Chrome dying mid-load.
+- `tests/gates.test.ts`: the same for the scripts that need no browser. A stand-in for the GitHub CLI plays back re-runs, rate limits and heads with no checks for `pr-state.mjs`.
 
 The two browser files take about half a minute each and can run at the same time.
 
