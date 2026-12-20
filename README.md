@@ -1,7 +1,3 @@
-<p align="center">
-  <a href="https://andrewwilkinson.io/tools/astack/"><img src="docs/img/astack-scene.svg" width="420" alt="An isometric shipwright's tool chest, drawn in code by the web-graphics skill"></a>
-</p>
-
 # astack
 
 [![npm](https://img.shields.io/npm/v/astack-skills?color=24563a&label=npm)](https://www.npmjs.com/package/astack-skills) [![check](https://github.com/ADWilkinson/astack/actions/workflows/check.yml/badge.svg)](https://github.com/ADWilkinson/astack/actions/workflows/check.yml) [![license](https://img.shields.io/npm/l/astack-skills?color=24563a)](LICENSE)
@@ -118,6 +114,14 @@ Most skill packs tell the model to be thorough. These come with small scripts so
 
 In October 2026, on astack 0.3.0, I gave the same model the same six tasks twice, once with astack and once without. A separate agent scored both blind, against rubrics I wrote.
 
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/img/paired-scores-mobile.svg">
+  <img src="docs/img/paired-scores.svg" width="800" alt="Scores out of 20, without and with astack. Rebrand 14 to 20, analytics 14 to 19, launch 16 to 20, signup 17 to 20, page cleanup 18 to 20 and release verification 18 in both runs.">
+</picture>
+
+<details>
+<summary>Scores by task</summary>
+
 | Task | With astack | Without |
 | --- | ---: | ---: |
 | Rebrand a generic landing page | 20 | 14 |
@@ -126,6 +130,8 @@ In October 2026, on astack 0.3.0, I gave the same model the same six tasks twice
 | QA and fix a signup flow | 20 | 17 |
 | Deslop a landing page | 20 | 18 |
 | Check an "it's shipped" claim | 18 | 18 |
+
+</details>
 
 Without it, the agent kept an unverified "Trusted by 10,000+ freelancers" on the page, let checkout count an order twice and launched with no idea where the traffic would come from. One run each and a same-family judge, so treat a two-point gap as noise and the bigger ones as a signal, not a benchmark. It also missed something: both brand results landed on the warm cream, serif and terracotta look that's everywhere right now, so the design skill now catches that too. The [case study](docs/case-study-pawpath.md) shows both. Full setup and raw scores are in [evals](evals/RESULTS.md).
 
