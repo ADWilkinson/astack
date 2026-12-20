@@ -45,7 +45,7 @@ function parse(argv) {
 }
 
 const FIX = /^(fix|hotfix|bugfix)(\([^)]*\))?!?:|\b(fix(es|ed)?|bug|bugs|regression|hotfix|crash(es|ed)?|broken|revert)\b/i;
-const NOT_FIX = /\b(prefix|suffix|fixture|typo|lint|format(ting)?|readme|changelog|docs?:)\b/i;
+const NOT_FIX = /\b(prefix|suffix|fixture|typo|lint|format(ting)?|readme|changelog)\b|\bdocs?(\([^)]*\))?!?:/i;
 const TEST = /(^|\/)(tests?|__tests__|specs?|e2e|cypress|playwright)\/|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py|rb|exs?)$|(^|\/)test_[^/]+\.py$|Tests?\.(swift|kt|java|cs)$/i;
 const SKIP = /(^|\/)(package-lock\.json|bun\.lockb?|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|go\.sum|CHANGELOG\.md)$|\.(md|mdx|txt|png|jpe?g|svg|gif|webp|lock)$/i;
 
@@ -60,16 +60,20 @@ function main() {
   try { o = parse(process.argv.slice(2)); git(["rev-parse", "--is-inside-work-tree"]); }
   catch (e) { process.stderr.write(`fix-history: ${e.message}\n${e instanceof Usage ? "Run with --help for usage.\n" : ""}`); process.exit(2); }
   const sep = "\u001e";
-  const log = git(["log", "--no-merges", `--since=${o.since}`, `-n${o.limit}`, `--format=${sep}%H%x09%as%x09%s`, "--name-only", ...(o.path ? ["--", o.path] : [])]);
-  const commits = log.split(sep).filter(Boolean).map(block => {
-    const [head, ...files] = block.split("\n").filter(Boolean);
-    const [sha, date, ...subject] = head.split("\t");
-    return { sha, date, subject: subject.join("\t"), files };
-  });
+  // Names as they are: git escapes and quotes anything outside ASCII by default.
+  const read = (...extra) => git(["-c", "core.quotePath=false", "log", "--no-merges", `--since=${o.since}`, `-n${o.limit}`, `--format=${sep}%H%x09%as%x09%s`, "--name-only", ...extra, ...(o.path ? ["--", o.path] : [])])
+    .split(sep).filter(Boolean).map(block => {
+      const [head, ...files] = block.split("\n").filter(Boolean);
+      const [sha, date, ...subject] = head.split("\t");
+      return { sha, date, subject: subject.join("\t"), files };
+    });
+  const commits = read();
+  // With --path git lists only the files under it, and a fix in src/ usually has its test elsewhere.
+  const whole = new Map((o.path ? read("--full-diff") : commits).map(c => [c.sha, c.files]));
   const fixes = commits.filter(c => FIX.test(c.subject) && !(NOT_FIX.test(c.subject) && !/^(fix|hotfix|bugfix)/i.test(c.subject)));
   const hot = new Map();
   const rows = fixes.map(c => {
-    const tests = c.files.filter(f => TEST.test(f));
+    const tests = (whole.get(c.sha) ?? c.files).filter(f => TEST.test(f));
     const source = c.files.filter(f => !TEST.test(f) && !SKIP.test(f));
     for (const f of source) hot.set(f, (hot.get(f) ?? 0) + 1);
     return { sha: c.sha.slice(0, 12), date: c.date, subject: c.subject, revert: /^revert/i.test(c.subject), source, tests, tested: tests.length > 0 };

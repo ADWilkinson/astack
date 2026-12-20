@@ -1,6 +1,6 @@
 // Checks an agent treats as proof: each case here once passed, failed or hung when it should not have.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { node as run, parsed, script } from "./helpers";
@@ -232,4 +232,103 @@ test("pr-state leaves another watcher alone and says which file holds the lock",
     expect(r.err).toContain(`another watcher (pid ${pid}) already holds`);
     expect(r.err).toContain(lock);
   }
+});
+
+const slop = script("deslop", "slop-scan.mjs");
+const fixture = (name: string, body: string) => { const file = resolve(temp, name); mkdirSync(resolve(file, ".."), { recursive: true }); writeFileSync(file, body); return file; };
+const lines = (text: string) => JSON.parse(text).files.flatMap((f: any) => f.hits.map((h: any) => `${h.rule}:${h.line}`));
+
+test("slop-scan finishes quickly on a file with one enormous token", async () => {
+  fixture("token.md", `Logo: data:image/png;base64,${"iVBORw0KGgo".repeat(36_000)}\n\nIdea -> build -> ship.\n`);
+  const started = Date.now(), r = await node([slop, "token.md", "--json"]);
+  expect(lines(r.out)).toEqual(["arrow-chain:3"]);
+  expect(Date.now() - started).toBeLessThan(5000);
+}, 30_000);
+
+test("slop-scan never passes a gate that scanned nothing", async () => {
+  fixture("note.markdown", "Delve into our seamless platform. I hope this helps!\n");
+  fixture("data.json", "{}\n"); fixture("big.md", "word ".repeat(120_000)); fixture("clean/a.md", "The fee is 2 pence.\n"); fixture("bare/data.json", "{}\n");
+  fixture("kept.md", "<!-- slop-scan: ignore-file -->\nDelve into our seamless platform.\n");
+  for (const [args, code, text] of [
+    [["note.markdown", "--fail-on", "high"], 2, ""],
+    [["note.markdown", "--fail-on"], 1, "--fail-on needs a value"],
+    [["note.markdown", "--fail-on", ""], 1, "--fail-on needs a value"],
+    [["data.json", "--fail-on", "high"], 1, "data.json: not a type it reads"],
+    [["big.md", "--fail-on", "high"], 1, "big.md: over 512 KB"],
+    [["bare", "--fail-on", "high"], 1, "nothing to scan"],
+    // A list of changed files holds types it does not read. It says so and checks the rest.
+    [["data.json", "clean/a.md", "--fail-on", "high"], 0, "data.json: not a type it reads"],
+    [["kept.md", "--fail-on", "high"], 0, ""],
+  ] as const) {
+    const r = await node([slop, ...args]);
+    expect({ args, code: r.code }).toEqual({ args, code });
+    expect(r.err).toContain(text);
+  }
+});
+
+test("slop-scan reports the line the phrase is on, and leaves a copyright line and a zoom cap above 1 alone", async () => {
+  fixture("lines.md", ["# Notes", "", "The fee is fixed.", "", "That's it.", "", "\u26a1\ufe0f Fast sync", "", "- **Rates:** shown first", "", "\u00a9 2026 Acme Ltd"].join("\n"));
+  expect(lines((await node([slop, "lines.md", "--json"])).out)).toEqual(["staged-reveal:5", "emoji-bullet:7", "bold-lead-list:9"]);
+  fixture("ignored.md", "The fee is fixed.\n\nThat's it. <!-- slop-scan: ignore-line -->\n");
+  expect((await node([slop, "ignored.md", "--fail-on", "medium"])).code).toBe(0);
+  for (const [content, hits] of [["maximum-scale=1.5", []], ["maximum-scale=1.0", ["zoom-disabled:1"]], ["user-scalable=no", ["zoom-disabled:1"]]] as const) {
+    fixture("zoom.html", `<meta name="viewport" content="width=device-width, ${content}">`);
+    expect(lines((await node([slop, "zoom.html", "--json"])).out)).toEqual([...hits]);
+  }
+});
+
+test("slop-scan counts a linked file once and survives links that loop", async () => {
+  fixture("links/real/a.md", "Delve into it.\n");
+  symlinkSync("real", resolve(temp, "links/copy")); symlinkSync("..", resolve(temp, "links/real/up")); symlinkSync("links/real/a.md", resolve(temp, "alias.md"));
+  const r = await node([slop, "links", "alias.md", "--json"]);
+  expect(r.code).toBe(0);
+  expect(JSON.parse(r.out)).toMatchObject({ scannedFiles: 1, counts: { medium: 1 } });
+});
+
+test("fix-history sees a test outside --path and a name git would quote, and skips documentation fixes", async () => {
+  const repo = resolve(temp, "fixes");
+  mkdirSync(repo);
+  const git = (...args: string[]) => { const r = Bun.spawnSync(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", ...args], { cwd: repo }); if (r.exitCode) throw new Error(r.stderr.toString()); };
+  git("init", "-q");
+  const commit = (subject: string, ...files: string[]) => { for (const file of files) fixture(`fixes/${file}`, subject); git("add", "-A"); git("commit", "-q", "-m", subject); };
+  commit("fix: round the total", "src/total.ts", "tests/total.test.ts");
+  commit("fix: close the caf\u00e9 early", "src/hours.ts", "tests/caf\u00e9.test.ts");
+  commit("docs: fix broken sidebar links", "src/sidebar.ts");
+  commit("docs(site): fix a crash note", "src/notes.ts");
+  for (const args of [[], ["--path", "src"]]) {
+    const r = parsed(await node([script("harden", "fix-history.mjs"), ...args, "--json"], {}, repo));
+    expect(r).toMatchObject({ fixes: 2, fixesWithTests: 2, candidates: [] });
+  }
+});
+
+test("iso names the item it cannot draw instead of writing a broken drawing", async () => {
+  const box = { box: [0, 0, 0, 1, 1, 1], fill: "$wall" }, scene = (items: unknown, extra = {}) => ({ palette: { wall: "#369" }, items, ...extra });
+  for (const [bad, message] of [
+    [scene([box, { box: [0, 0, 0, 1, 1] }]), "items[1]: box needs 6 numbers"],
+    [scene([{ ...box, fill: "$wal", id: "shed" }]), 'items[0] (shed) fill: "$wal" is not in the palette (wall)'],
+    [scene([{ ...box, fill: { top: "#fff", left: "#eee" } }]), "items[0] fill.right: needs a colour"],
+    [scene([{ ...box, fill: "#12345" }]), '"#12345" is not a colour'],
+    [scene([]), "items: needs at least one item"],
+    [{ item: [box] }, "items: needs at least one item"],
+    [scene([{ group: "house", items: [{ path: [[0, 0, 0]] }] }]), "items[0].items[0]: path needs two or more"],
+    [scene([box], { unit: "20px" }), "unit: needs a number"],
+  ] as const) {
+    fixture("scene.json", JSON.stringify(bad));
+    const r = await node([script("web-graphics", "iso.mjs"), "scene.json", "--out", "broken.svg"]);
+    expect({ message, code: r.code }).toEqual({ message, code: 1 });
+    expect(r.err).toContain(message);
+  }
+  expect(existsSync(resolve(temp, "broken.svg"))).toBe(false);
+});
+
+test("iso keeps alpha, escapes text and writes where --out says", async () => {
+  fixture("good.json", JSON.stringify({ items: [{ box: [0, 0, 0, 1, 1, 1], fill: "#369c", id: 'a"b' }, { group: "labels", items: [{ label: [0, 0, 2], text: "Fees & <rates>" }] }] }));
+  const r = await node([script("web-graphics", "iso.mjs"), "good.json", "--out", "good.svg"]);
+  expect([r.code, r.out]).toEqual([0, ""]);
+  const svg = readFileSync(resolve(temp, "good.svg"), "utf8");
+  expect([...svg.matchAll(/<polygon[^>]* fill="(#[0-9a-f]+)"/g)].map(m => m[1]).every(fill => fill === "#369c" || /^#[0-9a-f]{6}cc$/.test(fill))).toBe(true);
+  expect(svg).toContain('id="a&quot;b"');
+  expect(svg).toContain("Fees &amp; &lt;rates>");
+  expect(svg).not.toMatch(/NaN|Infinity|undefined/);
+  for (const args of [["good.json", "--ouT", "x.svg"], ["good.json", "--out"], ["good.json", "scene.json"]]) expect((await node([script("web-graphics", "iso.mjs"), ...args])).code).toBe(1);
 });

@@ -2,8 +2,8 @@
 // Find candidate AI-default patterns in prose, UI source and code comments.
 // Hits are leads to read in context, not verdicts: a phrase can be right in
 // one sentence and filler in the next.
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { extname, join, relative, resolve } from "node:path";
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { extname, join, relative } from "node:path";
 
 const HELP = `slop-scan: list likely AI-default patterns with file:line
 
@@ -11,16 +11,18 @@ Usage:
   node slop-scan.mjs [paths...] [--only prose,ui,code] [--min high|medium|info]
                      [--fail-on high|medium] [--json]
 
-Exit code: 0 done, 2 a hit at or above --fail-on, 1 bad arguments or path.
+Exit code: 0 done, 2 a hit at or above --fail-on, 1 bad arguments or path, or
+nothing to scan.
 
 Defaults to the current directory. Skips node_modules, dist, build, .git,
-.next, coverage, vendored and generated files, and files over 512 KB.
+.next, coverage, vendored and generated files, symlinks it finds on the way,
+and files over 512 KB. A file you name that it cannot scan is reported.
 Prose rules run on .md/.mdx/.txt/.html and on string/JSX text in UI files.
 Suppress deliberate examples with "slop-scan: ignore-line" on the line, or
 "slop-scan: ignore-file" anywhere in the file (e.g. in an HTML comment).
 `;
 
-const PROSE_EXT = new Set([".md", ".mdx", ".txt", ".html", ".htm"]);
+const PROSE_EXT = new Set([".md", ".mdx", ".markdown", ".txt", ".html", ".htm"]);
 const UI_EXT = new Set([".tsx", ".jsx", ".vue", ".svelte", ".astro", ".html", ".htm", ".css", ".scss"]);
 const CODE_EXT = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".rb", ".swift", ".kt"]);
 const SKIP_DIRS = new Set(["node_modules", "dist", "build", ".git", ".next", ".nuxt", ".svelte-kit", "coverage", "vendor", ".turbo", ".vercel", "out", "target", "__pycache__"]);
@@ -34,9 +36,9 @@ const RULES = [
   ["model-vocabulary", "prose", "medium", w("tapestry|testament to|realm of|ever-evolving|fast-paced world|landscape of|navigat(?:e|ing) the complexit(?:y|ies)|in today's (?:digital|fast-paced|modern)|embark(?:s|ing)? on|plethora|myriad of|meticulous(?:ly)?|intricacies|nestled|bustling|vibrant community|rich history|holistic|synerg(?:y|ies)|paradigm shift|pivotal role|underscor(?:e|es|ing) the importance"), "Common model-default vocabulary; readers recognise it as generated."],
   ["throat-clearing", "prose", "medium", /\b(?:it(?:'s| is) (?:worth noting|important to (?:note|remember|understand))|it should be noted|needless to say|in conclusion|in summary|to summari[sz]e|at the end of the day|when it comes to|in order to|the fact that|let's dive (?:in|into)|dive deep(?:er)? into|without further ado|here's the thing|here's the kicker|the best part\?|buckle up|look no further|say goodbye to|imagine a world|in a world where|whether you're an? .{3,40} or an?)\b/gi, "Framing that delays the point; start with the point."],
   ["not-just-but", "prose", "medium", /\b(?:(?:is|isn't|it's|are|aren't) not (?:just|only|merely)|(?:isn't|aren't|wasn't) (?:just|only|merely)|more than just|not just [^.,;]{2,40}, but)\b/gi, "'Not just X, but Y' contrast; state Y directly unless the contrast is real."],
-  ["staged-reveal", "prose", "medium", /(?:^|[.!?]\s+)(?:That's it\.|That's the (?:thing|point)\.|Here's (?:what|why|how)\b[^.]{0,40}:|What if [^?]{3,60}\?|And that's okay\.|The result\?|The catch\?|The answer\?|Simple\.)/gm, "Staged run-up or dramatic fragment; say the thing."],
+  ["staged-reveal", "prose", "medium", /(?<=^|[.!?]\s{1,9})(?:That's it\.|That's the (?:thing|point)\.|Here's (?:what|why|how)\b[^.]{0,40}:|What if [^?]{3,60}\?|And that's okay\.|The result\?|The catch\?|The answer\?|Simple\.)/gm, "Staged run-up or dramatic fragment; say the thing."],
   ["negative-listing", "prose", "medium", /\bNot an? [^.]{2,30}\. Not an? [^.]{2,30}\./g, "'Not a X. Not a Y.' cadence; describe what it is."],
-  ["aphorism", "prose", "info", /(?:^|[.!?]\s+)[A-Z][a-z]+(?: \w+){0,3}\. No \w+(?: \w+){0,3}\./gm, "Aphoristic 'X. No Y.' cadence used as decoration."],
+  ["aphorism", "prose", "info", /(?<=^|[.!?]\s{1,9})[A-Z][a-z]+(?: \w+){0,3}\. No \w+(?: \w+){0,3}\./gm, "Aphoristic 'X. No Y.' cadence used as decoration."],
   ["metaphor-noun", "prose", "info", w("north star|flywheel|moat|unlock value|single pane of glass|source of truth for everything|force multiplier|table stakes|low-hanging fruit"), "Borrowed strategy metaphor; name the mechanism."],
   ["copula-avoidance", "prose", "medium", /\b(?:serves|stands|functions|acts) as (?:a|an|the)\b/gi, "'Serves as a' where 'is a' was meant; say is."],
   ["ing-rider", "prose", "medium", /,\s(?:highlighting|underscoring|showcasing|reflecting|emphasi[sz]ing|cementing|solidifying|reinforcing|signaling|marking)\s(?:the|its|their|a|an|how)\b/gi, "Trailing '-ing' clause that inflates the sentence's significance; end the sentence or make it its own claim."],
@@ -45,11 +47,11 @@ const RULES = [
   ["vague-attribution", "prose", "medium", /\b(?:experts (?:say|agree|believe)|studies (?:show|suggest)|research (?:shows|suggests)|many (?:people )?believe|it is widely (?:known|accepted))\b/gi, "Unattributed authority; name and link the source or drop the claim."],
   ["cutoff-disclaimer", "prose", "high", /\b(?:as of my (?:last|knowledge) (?:update|cutoff)|my training data|i (?:don't|do not) have access to real-time)\b/gi, "Model disclaimer left in published text."],
   ["intensifier", "prose", "info", /\b(?:quietly|genuinely|truly|actually|incredibly|remarkably) (?:powerful|elegant|simple|important|useful|transformative|different)\b|\bthe real (?:magic|power|value|win)\b/gi, "Intensifier doing the work a fact should; show the property instead."],
-  ["arrow-chain", "prose", "info", /\S+\s*(?:→|->)\s*\S+\s*(?:→|->)\s*\S+/g, "Arrow chains as prose ('idea → build → ship'); write the sentence."],
+  ["arrow-chain", "prose", "info", /(?<!\S)\S{1,80}\s*(?:→|->)\s*\S{1,80}\s*(?:→|->)\s*\S{1,80}/g, "Arrow chains as prose ('idea → build → ship'); write the sentence."],
   ["assistant-residue", "prose", "high", /\b(?:as an ai(?: language model)?|i hope this helps|great question|certainly!|absolutely!|i'd be happy to|feel free to reach out|let me know if you (?:have any|need))\b/gi, "Chat-assistant residue in a published artifact."],
   ["hedge-stack", "prose", "info", /\b(?:may potentially|could potentially|might possibly|could possibly|somewhat arguably|generally tends to|it seems that)\b/gi, "Stacked hedges; keep one qualifier that matches the real uncertainty."],
-  ["emoji-bullet", "prose", "medium", /^\s*(?:[-*]\s*)?(?:\p{Extended_Pictographic}|✅|❌|🚀|✨|💡|🔥|👉|📈|🎯|⚡)\s+\S/gmu, "Emoji as a bullet or line lead; use words or real structure."],
-  ["bold-lead-list", "prose", "info", /^\s*[-*]\s+\*\*[^*]{2,40}:?\*\*:?\s/gm, "Bold-lead bullet; fine once, slop when every list is built this way (see density)."],
+  ["emoji-bullet", "prose", "medium", /^[ \t]*(?:[-*][ \t]*)?(?![©®™])\p{Extended_Pictographic}[\p{Extended_Pictographic}\p{Emoji_Modifier}\u200d\ufe0f]*[ \t]+\S/gmu, "Emoji as a bullet or line lead; use words or real structure."],
+  ["bold-lead-list", "prose", "info", /^[ \t]*[-*][ \t]+\*\*[^*]{2,40}:?\*\*:?\s/gm, "Bold-lead bullet; fine once, slop when every list is built this way (see density)."],
   ["sparkle", "ui", "medium", /✨|\bSparkles\b|\bsparkles-icon\b|\bWand2?\b|\bMagicWand\b/g, "Sparkle/magic icon: the default signifier for 'AI', rarely the clearest one."],
   ["gradient-text", "ui", "medium", /\bbg-clip-text\b[^"'`]*\btext-transparent\b|\btext-transparent\b[^"'`]*\bbg-clip-text\b|-webkit-background-clip:\s*text|background-clip:\s*text/g, "Gradient-filled headline text; a strong generated-landing-page tell."],
   ["violet-gradient", "ui", "medium", /\b(?:from|via|to)-(?:purple|violet|indigo|fuchsia)-\d{2,3}\b|linear-gradient\([^)]*(?:#(?:8b5cf6|7c3aed|6366f1|4f46e5|a855f7|9333ea|c026d3|d946ef)|purple|violet|indigo)[^)]*\)/gi, "Purple/indigo gradient: the most common default palette in generated UI. Is it the brand?"],
@@ -74,7 +76,7 @@ const RULES = [
   ["transition-all", "ui", "medium", /\btransition-all\b|transition:\s*all\b/g, "Transitions every property, including layout ones nobody meant to animate. Name them: transform, opacity."],
   ["ease-in-ui", "ui", "info", /\bease-in\b(?!-out)|(?:transition|animation)(?:-timing-function)?:[^;]*\bease-in\b(?!-out)/g, "ease-in starts slowly, exactly when the user is watching; UI enters and exits on ease-out."],
   ["scale-from-zero", "ui", "info", /\bscale-0\b|scale\(\s*0\s*\)|\bscale:\s*0\b/g, "Enters from nothing. Start at scale 0.95 with opacity 0."],
-  ["zoom-disabled", "ui", "high", /user-scalable\s*=\s*(?:no|0)|maximum-scale\s*=\s*1(?:\.0)?\b/g, "Disables pinch zoom for everyone. Fix the cause instead: inputs at 16px stop iOS focus zoom."],
+  ["zoom-disabled", "ui", "high", /user-scalable\s*=\s*(?:no|0)\b|maximum-scale\s*=\s*1(?:\.0+)?(?![.\d])/gi, "Disables pinch zoom for everyone. Fix the cause instead: inputs at 16px stop iOS focus zoom."],
   ["vh-shell", "ui", "info", /\b(?:min-)?h-screen\b|(?:min-)?height:\s*100vh\b/g, "100vh is taller than the visible area on phones; use dvh for app shells and svh for heroes."],
   ["narrating-comment", "code", "info", /(?:\/\/|#)\s*(?:This (?:function|method|component|code)|Function to|Helper (?:function )?to|Initiali[sz]e the|Define the|Create a new|Loop through|Check if|Return the|Import (?:the )?(?:necessary|required))\b/g, "Comment paraphrases the next line; keep comments that explain why."],
   ["placeholder-code", "code", "high", /(?:\/\/|#)\s*(?:TODO:? implement|Add (?:your|more) .{0,30} here|Rest of (?:the )?code|\.\.\. ?existing code|implementation goes here)|\bthrow new Error\(["']Not implemented["']\)/gi, "Placeholder left in shipped code."],
@@ -87,11 +89,11 @@ function die(msg) { process.stderr.write(`slop-scan: ${msg}\n`); process.exit(1)
 function parse(argv) {
   const o = { paths: [], only: new Set(["prose", "ui", "code"]), min: "info", failOn: "", json: false };
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
+    const a = argv[i], v = () => argv[++i] || die(`${a} needs a value`);
     if (a === "--help" || a === "-h") { process.stdout.write(HELP); process.exit(0); }
-    else if (a === "--only") o.only = new Set((argv[++i] ?? "").split(","));
-    else if (a === "--min") o.min = argv[++i];
-    else if (a === "--fail-on") o.failOn = argv[++i];
+    else if (a === "--only") o.only = new Set(v().split(","));
+    else if (a === "--min") o.min = v();
+    else if (a === "--fail-on") o.failOn = v();
     else if (a === "--json") o.json = true;
     else if (a.startsWith("-")) die(`unknown option ${a}`);
     else o.paths.push(a);
@@ -105,14 +107,13 @@ function parse(argv) {
   return o;
 }
 
-function* walk(path) {
-  const st = statSync(path, { throwIfNoEntry: false });
-  if (!st) return;
-  if (st.isFile()) { yield path; return; }
-  if (!st.isDirectory()) return;
-  for (const name of readdirSync(path)) {
-    if (SKIP_DIRS.has(name) || name.startsWith(".") && name !== ".github") continue;
-    yield* walk(join(path, name));
+// Links inside a folder are not followed: one that points back up would never end, and one that points
+// elsewhere in the project would count the same file twice.
+function* walk(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP_DIRS.has(entry.name) || entry.name.startsWith(".") && entry.name !== ".github") continue;
+    if (entry.isFile()) yield join(dir, entry.name);
+    else if (entry.isDirectory()) yield* walk(join(dir, entry.name));
   }
 }
 
@@ -131,12 +132,11 @@ function lineOf(text, index) { let n = 1; for (let i = 0; i < index; i++) if (te
 function scanFile(file, o) {
   const ext = extname(file).toLowerCase();
   const isProse = PROSE_EXT.has(ext), isUi = UI_EXT.has(ext), isCode = CODE_EXT.has(ext);
-  if (!isProse && !isUi && !isCode) return null;
-  const st = statSync(file);
-  if (st.size > 512 * 1024) return null;
+  if (!isProse && !isUi && !isCode) return { unreadable: "not a type it reads" };
+  if (statSync(file).size > 512 * 1024) return { unreadable: "over 512 KB" };
   const src = readFileSync(file, "utf8");
-  if (/^\s*(?:\/\/|\/\*|#)\s*(?:@generated|auto-generated|this file was generated)/i.test(src.slice(0, 300))) return null;
-  if (src.includes("slop-scan: ignore-file")) return null;
+  if (/^\s*(?:\/\/|\/\*|#)\s*(?:@generated|auto-generated|this file was generated)/i.test(src.slice(0, 300))) return { suppressed: true };
+  if (src.includes("slop-scan: ignore-file")) return { suppressed: true };
   const ignored = new Set(src.split("\n").flatMap((l, i) => l.includes("slop-scan: ignore-line") ? [i + 1] : []));
   const hits = [], seen = new Set();
   const add = (rule, index, match, base = 0) => ignored.has(lineOf(src, base + index)) || seen.has(`${rule[0]}:${base + index}`) || seen.add(`${rule[0]}:${base + index}`) && hits.push({ rule: rule[0], kind: rule[1], severity: rule[2], line: lineOf(src, base + index), match: match.trim().replace(/\s+/g, " ").slice(0, 80), why: rule[4] });
@@ -180,16 +180,23 @@ function scanFile(file, o) {
 }
 
 const o = parse(process.argv.slice(2));
-const results = [];
+const results = [], unreadable = [];
 const scanned = new Set();
-for (const path of o.paths) for (const file of walk(path)) {
-  const key = resolve(file);
-  if (scanned.has(key)) continue;
-  const result = scanFile(file, o);
-  if (!result) continue;
-  scanned.add(key);
-  if (result.hits.length || result.density.length) results.push(result);
+let suppressed = 0;
+for (const path of o.paths) {
+  const named = statSync(path).isFile();
+  for (const file of named ? [path] : walk(path)) {
+    const key = realpathSync(file);
+    if (scanned.has(key)) continue;
+    const result = scanFile(file, o);
+    if (result.unreadable) { if (named) unreadable.push(`${file}: ${result.unreadable}`); continue; }
+    if (result.suppressed) { suppressed++; continue; }
+    scanned.add(key);
+    if (result.hits.length || result.density.length) results.push(result);
+  }
 }
+if (unreadable.length) process.stderr.write(`slop-scan: not scanned: ${unreadable.join("; ")}\n`);
+if (!scanned.size && !suppressed) die("nothing to scan");
 const all = results.flatMap(r => [...r.hits, ...r.density]);
 const counts = all.reduce((c, h) => (c[h.severity] = (c[h.severity] ?? 0) + 1, c), {});
 if (o.json) process.stdout.write(JSON.stringify({ counts, files: results, scannedFiles: scanned.size }, null, 2) + "\n");
