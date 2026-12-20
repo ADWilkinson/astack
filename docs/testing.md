@@ -23,6 +23,8 @@ Validates the catalogue, all four plugin manifests, versions, picker metadata, t
 
 The two browser files take about half a minute each and can run at the same time.
 
+On GitHub, `check.yml` runs the required gate on Node 22, and a release waits for it. `scripts.yml` runs the full suite on Linux with Chrome and ffmpeg, so nothing is skipped, and the installer's tests and smoke on Node 20, the oldest version `package.json` promises.
+
 `claude plugin validate . --strict` checks the Claude manifests with the client's own validator.
 
 ## The skills
