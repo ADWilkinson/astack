@@ -172,7 +172,8 @@ function findChrome() {
 async function launch() {
   const profile = mkdtempSync(join(tmpdir(), "fi-profile-"));
   const proc = spawn(findChrome(), [
-    "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
+    // Without the mock keychain, macOS opens a "Keychain Not Found" dialog when HOME has no login keychain.
+    "--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
     "--mute-audio", "--disable-extensions", "--disable-background-networking",
     ...(process.env.CI || process.getuid?.() === 0 ? ["--no-sandbox"] : []), "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });

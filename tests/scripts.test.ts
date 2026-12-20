@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
 const script = (skill: string, name: string) => resolve(root, "skills", skill, "scripts", name);
@@ -15,8 +15,8 @@ function parsed(r: { code: number | null; out: string; err: string }) {
 }
 
 // Async so the in-process fixture server can answer while the script runs.
-async function node(args: string[]) {
-  const p = Bun.spawn(["node", ...args], { cwd: temp, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1" } });
+async function node(args: string[], env: Record<string, string> = {}) {
+  const p = Bun.spawn(["node", ...args], { cwd: temp, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1", ...env } });
   const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
   return { code, out, err };
 }
@@ -222,6 +222,34 @@ test("taste refuses bad arguments with exit 2, never a pass", async () => {
     expect(r.code).toBe(2);
   }
 });
+
+// Without the flag, macOS opens a "Keychain Not Found" dialog at every launch when HOME has no login keychain.
+// Stubs stand in for Chrome and ffmpeg, so this runs on any machine and opens nothing.
+test("every script that starts Chrome passes it the mock keychain flag", async () => {
+  const bin = resolve(temp, "stub-bin"), page = resolve(temp, "stub.html");
+  mkdirSync(bin);
+  writeFileSync(page, "<!doctype html><p>Stub</p>");
+  writeFileSync(resolve(bin, "chrome"), `#!/bin/sh\nprintf '%s\\n' "$@" > "$STUB_ARGS"\nexit 1\n`, { mode: 0o755 });
+  for (const tool of ["ffmpeg", "ffprobe"]) writeFileSync(resolve(bin, tool), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const runs: Record<string, string[]> = {
+    "shoot.mjs": [script("dogfood", "shoot.mjs"), page, "--out", resolve(temp, "stub-shots")],
+    "render-gate.mjs": [script("launch", "render-gate.mjs"), page, "--out", resolve(temp, "stub-renders")],
+    "taste.mjs": [script("web-design", "taste.mjs"), page],
+    "film.mjs": [script("launch", "film.mjs"), page, "--duration", "1", "--out", resolve(temp, "stub.mp4")],
+    "fi.mjs": [script("web-graphics", "fi.mjs"), "frame", resolve(root, "skills/web-graphics/kit/icons.ts"), "coins", "0", "--out", resolve(temp, "stub.png")],
+    "pdf.mjs": [script("web-graphics", "pdf.mjs"), page, "--out", resolve(temp, "stub.pdf")],
+  };
+  const launchers = new Set([...new Bun.Glob("skills/*/scripts/*.mjs").scanSync(root)]
+    .filter(path => readFileSync(resolve(root, path), "utf8").includes("--headless")).map(path => basename(path)));
+  expect(Object.keys(runs).sort()).toEqual([...launchers].sort());
+  await Promise.all(Object.entries(runs).map(async ([name, args]) => {
+    const log = resolve(temp, `${name}.args`);
+    const r = await node(args, { CHROME_PATH: resolve(bin, "chrome"), STUB_ARGS: log, PATH: `${bin}:${process.env.PATH}` });
+    if (!existsSync(log)) throw new Error(`${name} never started Chrome (${r.code}): ${r.err}`);
+    const flags = readFileSync(log, "utf8").split("\n").filter(flag => flag.startsWith("--headless") || flag.includes("keychain"));
+    expect({ name, flags }).toEqual({ name, flags: ["--headless=new", "--use-mock-keychain"] });
+  }));
+}, 30000);
 
 const chrome = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome",
   "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find(p => p && existsSync(p));

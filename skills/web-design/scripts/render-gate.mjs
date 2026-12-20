@@ -147,7 +147,8 @@ function removeProfile(profile) {
 async function launchOnce() {
   const profile = mkdtempSync(join(tmpdir(), "render-gate-profile-"));
   const proc = spawn(findChrome(), [
-    "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
+    // Without the mock keychain, macOS opens a "Keychain Not Found" dialog when HOME has no login keychain.
+    "--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
     "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--mute-audio",
     "--disable-extensions", "--disable-background-networking", "--font-render-hinting=none",
     ...(process.env.CI || process.getuid?.() === 0 ? ["--no-sandbox"] : []),
