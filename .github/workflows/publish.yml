@@ -8,6 +8,10 @@ on:
         description: Run every release check without publishing
         type: boolean
         default: true
+      expected_sha:
+        description: Refuse to run unless main is at this commit (optional)
+        type: string
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -21,6 +25,13 @@ jobs:
       actions: read
     timeout-minutes: 15
     steps:
+      # A dispatch runs on whatever main is by then, which can be newer than the commit that was checked.
+      - name: Refuse any commit but the one asked for
+        if: inputs.expected_sha != ''
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |-
+          if [[ "$EXPECTED_SHA" != "$GITHUB_SHA" ]]; then echo "::error::main is at $GITHUB_SHA, not $EXPECTED_SHA"; exit 1; fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

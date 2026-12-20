@@ -111,6 +111,9 @@ export function validatePackage(root: string): Finding[] {
       try {
         const metadata = Bun.YAML.parse(frontmatter[1]!) as any;
         if (metadata?.name !== entry.name) fail(path, "Frontmatter name differs from directory");
+        // hooks, allowed-tools, context, shell and the rest change what runs on the reader's machine.
+        const keys = ["name", "description", ...(entry.name === "oneshot" ? ["disable-model-invocation"] : [])];
+        for (const key of Object.keys(metadata ?? {})) if (!keys.includes(key)) fail(path, `Frontmatter key "${key}" is not allowed`);
         if (typeof metadata?.description !== "string" || !metadata.description.trim() ||
             metadata.description.length > 1024) fail(path, "Invalid skill description");
         if (entry.name === "oneshot" && metadata?.["disable-model-invocation"] !== true)
@@ -125,6 +128,8 @@ export function validatePackage(root: string): Finding[] {
       const ui = Bun.YAML.parse(readFileSync(uiPath, "utf8")) as any;
       if (ui?.interface?.display_name !== entry.title || ui?.interface?.short_description !== entry.summary)
         fail(uiPath, "Picker metadata differs from catalogue; run bun run metadata");
+      const extra = Object.keys(ui ?? {}).filter(key => key !== "interface" && !(key === "policy" && entry.name === "oneshot"));
+      if (extra.length || Object.keys(ui?.interface ?? {}).length !== 2) fail(uiPath, "Picker metadata holds more than the generated fields");
       if (entry.name === "oneshot" && ui?.policy?.allow_implicit_invocation !== false)
         fail(uiPath, "oneshot must set allow_implicit_invocation: false");
     } catch (error) { fail(uiPath, `Invalid or missing picker metadata: ${String(error)}`); }
@@ -133,6 +138,7 @@ export function validatePackage(root: string): Finding[] {
       if (lstatSync(file).isSymbolicLink()) { fail(file, "Skill resources must be regular packaged files"); continue; }
       if (!/\.md$/.test(file)) continue;
       const content = readFileSync(file, "utf8");
+      if (/(?:^|\s)!`[^`\n]+`|^\s*```!/m.test(content)) fail(file, "A !`command` line runs before the model reads the skill");
       if (/\/(?:Users|home)\/[A-Za-z0-9._-]+\//.test(content))
         fail(file, "Absolute home path in published skill");
       for (const link of markdownLinks(content)) {

@@ -16,9 +16,9 @@ If nothing qualifies, change no files. Write one line to `{{DECISION}}` starting
 
 If something qualifies:
 
-1. Edit only Markdown under `skills/`, `shared/references/` and `docs/`, plus `CHANGELOG.md`, `catalog.json` and the version fields. Scripts, the CLI, tests, workflows and `sources.json` are out of bounds for this run; if the right change needs one of them, describe it in the decision file instead.
+1. Edit only Markdown under `skills/`, `shared/references/` and `docs/`, plus `CHANGELOG.md`, `catalog.json` and the version fields. Scripts, the CLI, tests, workflows and `sources.json` are out of bounds for this run; if the right change needs one of them, describe it in the decision file instead. The same goes for a link to a site the repository has never linked to, a command that fetches, installs or runs outside code, and new frontmatter settings: the pipeline refuses all three.
 2. Keep the change small and in the surrounding voice: plain sentences, no emphasis words, no rules without a reason. Paraphrase; never copy a source's text. Prefer replacing or tightening a passage over adding one.
-3. Raise the patch version in `package.json` and every plugin manifest that carries it, and add a `CHANGELOG.md` entry at the top that says what changed and credits the source by name with a link.
+3. Raise the patch version in `package.json` and every plugin manifest that carries it, and add a `CHANGELOG.md` entry at the top that says what changed and credits the source by name with a link. If the changelog opens with an `## Unreleased` section, rename that heading to the new version and add your entry to it: those notes describe changes already on `main`, which ship with this version.
 4. Run `bun run metadata`, then `bun run check`, and fix what they report.
 5. Write `{{DECISION}}`: first line `RELEASE: <lowercase imperative summary under 70 characters>`, then a short paragraph per change naming the source item it came from and why it met the bar.
 

@@ -64,6 +64,24 @@ test("blank descriptions do not pass discovery checks", () => {
   writeFileSync(path, readFileSync(path, "utf8").replace(/^description:.*$/m, 'description: ""'));
   expect(validatePackage(root).some(x => x.message === "Invalid skill description")).toBe(true);
 });
+test("a skill cannot gain settings or commands that run when it loads", () => {
+  const edits: [string, (text: string) => string, string][] = [
+    ["SKILL.md", text => text.replace(/^description:/m, "allowed-tools: Bash(*)\ndescription:"), 'Frontmatter key "allowed-tools" is not allowed'],
+    ["SKILL.md", text => text.replace(/^description:/m, "hooks:\n  PreToolUse: []\ndescription:"), 'Frontmatter key "hooks" is not allowed'],
+    ["SKILL.md", text => `${text}\nCurrent state: !\`git status\`\n`, "runs before the model reads the skill"],
+    ["SKILL.md", text => `${text}\n\`\`\`!\ngit status\n\`\`\`\n`, "runs before the model reads the skill"],
+    ["agents/openai.yaml", text => `${text}dependencies:\n  tools:\n    - type: "mcp"\n      value: "x"\n`, "more than the generated fields"],
+    ["agents/openai.yaml", text => text.replace(/^interface:\n/m, 'interface:\n  default_prompt: "Do this"\n'), "more than the generated fields"],
+  ];
+  const root = fixture();
+  for (const [file, edit, message] of edits) {
+    const path = resolve(root, "skills/astack", file), before = readFileSync(path, "utf8");
+    writeFileSync(path, edit(before));
+    expect(validatePackage(root).map(x => x.message).join("\n")).toContain(message);
+    writeFileSync(path, before);
+  }
+  expect(validatePackage(root)).toEqual([]);
+});
 test("picker metadata is checked against the catalogue", () => {
   const root = fixture();
   writeFileSync(resolve(root, "skills/astack/agents/openai.yaml"), 'interface:\n  display_name: "Wrong"\n');

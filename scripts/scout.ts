@@ -14,6 +14,7 @@ type Feed = { id: string; kind: "feed" | "sitemap"; url: string; include?: strin
 type Sources = { x: { handle: string; who: string }[]; feeds: Feed[] };
 type State = { seen: Record<string, string[]> };
 
+// Ids remembered per source. A source that lists more keeps them all, or the overflow would look new every day.
 const KEEP = 600;
 const decode = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
   .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&#39;|&apos;/g, "'")
@@ -59,11 +60,12 @@ export function parsePosts(handle: string, posts: Post[]): Item[] {
     }).filter(item => item.text.length >= 80);
 }
 
-// A source seen before reports what is new. A source seen for the first time reports
-// only the recent window, so adding one does not replay its whole archive.
+// A source seen before reports everything new, however old, so a gap in the runs loses nothing. Two cases report only
+// the recent window: a source seen for the first time, so adding one does not replay its whole archive, and a list cut
+// at KEEP, where an old item may only have been forgotten.
 export function fresh(items: Item[], seen: string[] | undefined, since: number): Item[] {
-  const known = new Set(seen ?? []);
-  return items.filter(item => !known.has(item.id) && (item.at === 0 ? seen !== undefined : item.at >= since));
+  const known = new Set(seen), complete = seen !== undefined && seen.length !== KEEP;
+  return items.filter(item => !known.has(item.id) && (complete || item.at >= since));
 }
 
 async function fetchText(url: string) {
@@ -95,7 +97,7 @@ if (import.meta.main) {
   let count = 0;
   const record = (key: string, label: string, items: Item[]) => {
     const found = fresh(items, state.seen[key], since);
-    next.seen[key] = [...new Set([...items.map(item => item.id), ...(state.seen[key] ?? [])])].slice(0, KEEP);
+    next.seen[key] = [...new Set([...items.map(item => item.id), ...(state.seen[key] ?? [])])].slice(0, Math.max(KEEP, items.length));
     if (!found.length) return;
     count += found.length;
     sections.push(`## ${label}\n\n${found.map(item => `- ${item.title ? `**${item.title}** ` : ""}${item.text}\n  ${item.url}`).join("\n")}`);
