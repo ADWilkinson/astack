@@ -98,6 +98,33 @@ test("slop-scan flags section numbers and an opacity ladder", async () => {
   expect(quiet.files ?? []).toEqual([]);
 });
 
+test("slop-scan counts low-severity hits for density before --min hides them", async () => {
+  writeFileSync(resolve(temp, "leads.md"), Array.from({ length: 6 }, (_, i) => `- **Point ${i}:** the fee is ${i} pence.`).join("\n") + "\n");
+  for (const min of ["info", "medium"]) {
+    const run = await node([script("deslop", "slop-scan.mjs"), "leads.md", "--min", min, "--fail-on", "medium", "--json"]);
+    const [file] = JSON.parse(run.out).files;
+    expect(file.density.map((d: any) => d.rule)).toEqual(["bold-lead-density"]);
+    expect(file.hits.length).toBe(min === "info" ? 6 : 0);
+    expect(run.code).toBe(2);
+  }
+});
+
+test("slop-scan flags leaked context, slash labels and fixed badges, and leaves code and prose alone", async () => {
+  writeFileSync(resolve(temp, "Leaky.tsx"), `export const L = () => <header><span>ACTIVE</span><p>// SYSTEM STATUS</p><small>Built with Next.js, as requested in the brief.</small></header>;\n`);
+  writeFileSync(resolve(temp, "Plain.tsx"), [
+    "export const rows = (list: string[]) => list.map(row => // Each row keeps its id",
+    "  <li>{row}</li>);",
+    "const names: Array<string> // Built with Vite in mind",
+    "  = [];",
+    "export const P = ({ state }: { state: string }) => <p><b>{state}</b> Sync failed. Active members this week: {names.length}</p>;",
+  ].join("\n"));
+  writeFileSync(resolve(temp, "stack.md"), "The site is built with Next.js and hosted on Vercel.\n");
+  const rules = async (file: string) => JSON.parse((await node([script("deslop", "slop-scan.mjs"), file, "--json"])).out).files.flatMap((f: any) => f.hits.map((h: any) => h.rule)).sort();
+  expect(await rules("Leaky.tsx")).toEqual(["context-leak", "perpetual-badge", "slash-eyebrow"]);
+  expect(await rules("Plain.tsx")).toEqual([]);
+  expect(await rules("stack.md")).toEqual([]);
+});
+
 test("slop-scan flags motion and mobile details that feel off", async () => {
   writeFileSync(resolve(temp, "menu.css"), `.menu { transition: all 300ms ease-in; transform: scale(0); height: 100vh; }\n.calm { transition: transform 200ms ease-in-out; }\n`);
   writeFileSync(resolve(temp, "shell.html"), `<meta name="viewport" content="width=device-width, maximum-scale=1"><div class="h-screen transition-all scale-0"></div>`);

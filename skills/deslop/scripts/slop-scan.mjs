@@ -66,6 +66,10 @@ const RULES = [
   ["generic-cta", "ui", "info", />\s*(?:Get Started|Learn More|Start (?:your )?(?:free )?trial|Join the waitlist|Explore (?:now|features))\s*</g, "Generic CTA label; name what happens next ('Create a listing', 'See rates')."],
   ["emoji-in-ui", "ui", "medium", />[^<{]*?(?:🚀|✨|🔥|💡|⚡|🎉|👋|💪|🙌|📈|🎯)[^<]*?</gu, "Emoji in interface copy; usually stands in for an icon system or a point of view."],
   ["section-index", "ui", "info", />\s*0[1-9]\s*(?:<\/|—|–|-|\/)/g, "Numbered marker (01, 02) on content that is not a sequence. Delete it, or keep it only where order is the point."],
+  // Text the person on the screen has no use for. `=>` and `->` are code, not the end of a tag.
+  ["context-leak", "ui", "info", /(?<![=-])>[^<>{}]*\b(?:built (?:with|using|on|in) (?:react|next\.?js|astro|svelte(?:kit)?|vue|nuxt|tailwind|vite|hugo|typescript|webassembly|wasm)|(?:mobile-first|fully responsive) (?:layout|design|page|experience)|as (?:requested|specified) in the brief|per (?:the|your) brief)\b[^<>{}]*</gi, "The brief or the stack, shown to the person using the page. Keep it only if it changes what they do."],
+  ["slash-eyebrow", "ui", "info", /(?<![=-])>[^\S\n]*\/\/[^\S\n]*[A-Z0-9][^<>\n]*<\//g, "'// LABEL' as a costume for technical; the heading already says what the section is."],
+  ["perpetual-badge", "ui", "info", />\s*(?:LIVE|SYNCED|ONLINE|ACTIVE|VERIFIED|SYSTEM (?:READY|ONLINE|OPTIMAL)|ALL SYSTEMS (?:GO|OPERATIONAL))\s*</g, "A status written into the markup never changes. Show one when it differs from normal."],
   // Motion and mobile details that make an interface feel slightly off.
   ["transition-all", "ui", "medium", /\btransition-all\b|transition:\s*all\b/g, "Transitions every property, including layout ones nobody meant to animate. Name them: transform, opacity."],
   ["ease-in-ui", "ui", "info", /\bease-in\b(?!-out)|(?:transition|animation)(?:-timing-function)?:[^;]*\bease-in\b(?!-out)/g, "ease-in starts slowly, exactly when the user is watching; UI enters and exits on ease-out."],
@@ -138,7 +142,7 @@ function scanFile(file, o) {
   const add = (rule, index, match, base = 0) => ignored.has(lineOf(src, base + index)) || seen.has(`${rule[0]}:${base + index}`) || seen.add(`${rule[0]}:${base + index}`) && hits.push({ rule: rule[0], kind: rule[1], severity: rule[2], line: lineOf(src, base + index), match: match.trim().replace(/\s+/g, " ").slice(0, 80), why: rule[4] });
   const segments = isProse ? [[0, src]] : visibleText(src);
   for (const rule of RULES) {
-    if (!o.only.has(rule[1]) || rank[rule[2]] < rank[o.min]) continue;
+    if (!o.only.has(rule[1])) continue;
     if (rule[1] === "prose") for (const [base, text] of segments) for (const m of text.matchAll(rule[3])) add(rule, m.index, m[0], base);
     if (rule[1] === "ui" && isUi) for (const m of src.matchAll(rule[3])) add(rule, m.index, m[0]);
     if (rule[1] === "code" && isCode) for (const m of src.matchAll(rule[3])) add(rule, m.index, m[0]);
@@ -170,7 +174,9 @@ function scanFile(file, o) {
   if (boldLeads > DENSITY["bold-lead-list"]) density.push({ rule: "bold-lead-density", severity: "medium", detail: `${boldLeads} bold-lead bullets`, why: "Every list as '**Label:** text' reads as generated; use prose or a table where it fits." });
   const glass = hits.filter(h => h.rule === "glass").length;
   if (glass > DENSITY.glass) density.push({ rule: "glass-density", severity: "medium", detail: `${glass} blur surfaces`, why: "Blur as default surface treatment." });
-  return { file, words, hits, density };
+  // Density counts low-severity hits, so --min applies only once everything is counted.
+  const atLeast = h => rank[h.severity] >= rank[o.min];
+  return { file, words, hits: hits.filter(atLeast), density: density.filter(atLeast) };
 }
 
 const o = parse(process.argv.slice(2));
@@ -182,7 +188,6 @@ for (const path of o.paths) for (const file of walk(path)) {
   const result = scanFile(file, o);
   if (!result) continue;
   scanned.add(key);
-  result.density = result.density.filter(detail => rank[detail.severity] >= rank[o.min]);
   if (result.hits.length || result.density.length) results.push(result);
 }
 const all = results.flatMap(r => [...r.hits, ...r.density]);
