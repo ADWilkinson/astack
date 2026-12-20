@@ -18,7 +18,9 @@ For a PR:
 - `scripts/check.ts`: metadata, manifests, the published set and skill-local links match the catalogue.
 - `tests/package.test.ts`, kept because unit-level cases are the only way to plant the failures it guards: generated metadata integrity, single-skill portability (no cross-skill or symlinked resources), and release and npm boundaries (ignored private files and `.env` never ship, no install hooks or runtime dependencies).
 - `tests/install.test.ts` exercises installer conflicts, rollback and symlinked destinations in temporary projects.
+- `tests/self-improve.test.ts` covers the gate and the source scan of the daily run.
 - `scripts/smoke.ts`: the consumer journey. It packs the CLI, installs the tarball offline into a temporary project, lists, installs every skill for both agents byte for byte, refuses a traversal name, runs each installed script's `--help`, and checks the routing eval cases name real skills.
+- `evals/tasks/modern-web/runner-contract.mjs` checks that the web-guidance runner keeps its pinned version, telemetry setting and path limits.
 
 The routing and task evals need a model and a judge, so they are not in the gate. Run them for any change to how a skill behaves.
 
@@ -39,7 +41,7 @@ gh workflow run publish.yml -R ADWilkinson/astack
 gh workflow run publish.yml -R ADWilkinson/astack -f dry_run=false
 ```
 
-Verify with `npx --prefer-online astack-skills@<version>`, then attach the published archive (`npm pack astack-skills@<version>`) to the GitHub release `v<version>`. Do not publish an unchanged version.
+Verify with `npx --prefer-online astack-skills@<version> --version`, then attach the published archive (`npm pack astack-skills@<version>`) to the GitHub release `v<version>`. Do not publish an unchanged version.
 
 **Trusted publisher setup** (done for `astack-skills` on 9 November 2026; repeat only if it is deleted or expires): the owner adds it on npmjs.com, not with `npm trust`. A CLI web login counts as a 2FA-bypass token there, and npm refuses it with 403. Open the package's **Settings** (`https://www.npmjs.com/package/astack-skills/access`) and under **Trusted Publisher** choose **GitHub Actions** with organization `ADWilkinson`, repository `astack`, workflow `publish.yml`, environment `npm-release`, and **Allow npm publish** ticked. npm asks for the password and then the security key. A password prompt discards the form, so fill it in again straight afterwards; the second submit goes to the security key. Confirm with the dry run, which prints "npm trusts this workflow". npm expires a publisher that has not completed a publish within 2 days, so publish the next release promptly.
 

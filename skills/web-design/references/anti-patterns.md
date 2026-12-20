@@ -22,12 +22,14 @@ Template chrome that appears whatever the subject:
 - meta strings joined with middle dots (`A · B · C`);
 - labels built as "WORD — fragment" with a spaced dash;
 - `→` appended to every link and button;
-- a monospace face for small data labels as a costume for "technical";
+- a monospace face for small data labels as a costume for "technical", often behind `//` or styled as a readout (`// SYSTEM STATUS`, `MODULE 02`);
 - numbered markers (01 / 02 / 03) on content that is not a sequence;
 - one word or phrase in a headline picked out in italic, bold or colour;
 - fade-and-slide-up entrances on every section.
 
-`slop-scan.mjs` detects several of these (`warm-editorial`, `dark-acid`, `mid-dot-meta`, `arrow-suffix`, `caps-eyebrow`). The rest need eyes on the render.
+`slop-scan.mjs` detects several of these (`warm-editorial`, `dark-acid`, `mid-dot-meta`, `arrow-suffix`, `caps-eyebrow`, `slash-eyebrow`). The rest need eyes on the render.
+
+Steering away from one cluster usually lands in the next: a brief that only bans purple gets cream and terracotta. Name what the product should look like as well as what it should not.
 
 ## Checklist
 
@@ -53,7 +55,7 @@ Late-2026 tells, with one example each. Ayush Soni named the cluster in public (
 | icon-circle-grid | Three columns of icon-in-circle, bold title, two-line description | Show the features working, or a list that compares, or a single strong claim with proof. |
 | card-soup | Every section in a rounded card with border and shadow; cards nested in cards | Use cards only for independent objects. Group with space and type. |
 | section-rhythm | Every section: eyebrow, H2, paragraph, grid, repeat | Vary the rhythm by content: a table, a full-bleed image, a quote, a dense list. |
-| eyebrow-everywhere | Small all-caps label above every heading ("FEATURES", "HOW IT WORKS") | Delete it. If the heading needs a label, the heading is wrong. |
+| caps-eyebrow | Small all-caps label above every heading ("FEATURES", "HOW IT WORKS") | Delete it. If the heading needs a label, the heading is wrong. |
 | hero-metric | Big "10x faster", "99.9%", "$2M+" stats strip | Only real numbers with a source and date. Otherwise remove. |
 | fake-proof | Logo walls, testimonials and avatars that are not real customers | Remove. Show the product instead. |
 | centred-everything | Every block centred, including body text | Left-align reading text; centre only short, isolated statements. |
@@ -69,7 +71,7 @@ Late-2026 tells, with one example each. Ayush Soni named the cluster in public (
 | violet-gradient | Purple to indigo gradients, cyan accents on near-black | Pick colour from the product's world. One accent. |
 | gradient-text | Headline filled with a gradient (`bg-clip-text text-transparent`) | Solid ink. Emphasis through weight, size or a single coloured word only if the brand does that. |
 | glass | `backdrop-blur` panels everywhere | Solid surfaces. Blur only when content genuinely scrolls beneath. |
-| glow-blob | Huge blurred circles behind the hero | Nothing, or a real image or graphic that explains something. |
+| blob-glow | Huge blurred circles behind the hero | Nothing, or a real image or graphic that explains something. |
 | side-stripe | Thick coloured left border on rounded callouts | A heading, an icon with meaning, or plain text. |
 | uniform-bubbly | `rounded-2xl` on everything, buttons as pills by default | A radius scale with roles: controls, panels, pills. |
 | shadow-fog | Wide soft shadow plus thin border on every panel | Hairline or space. If you use shadows, give them offset and direction. |
@@ -95,12 +97,17 @@ Late-2026 tells, with one example each. Ayush Soni named the cluster in public (
 
 ## Copy in UI
 
+The last three rows draw on birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb).
+
 | Pattern | Looks like | Instead |
 | --- | --- | --- |
 | generic-cta | "Get started", "Learn more", "Explore" | The action: "Create a listing", "Compare plans". |
-| explainer-subtitle | A grey sentence under every heading re-saying the heading | Delete it. |
+| explainer-subtitle | A grey sentence under every heading re-saying the heading, or beside a button re-saying the button | Delete it. If the button needs it, the button's label is wrong. |
 | buzzword-hero | "Unlock seamless…", "Supercharge your…", "The future of…" | What it does, for whom, in plain words. |
-| emoji-copy | 🚀 ✨ 🔥 in headings and buttons | Words. |
+| emoji-in-ui | 🚀 ✨ 🔥 in headings and buttons | Words. |
+| context-leak | The brief, the prompt or the stack shown to the person using it: "Built with Next.js", "Mobile-first layout", a line lifted from the client's notes | Read every string as the person on that screen. Keep a technical fact only when it changes what they do, such as a privacy promise. |
+| system-voice | The server's state, a field name or an enum value as the label: "Not processed yet", "relation: known", `PENDING_REVIEW` | What the person can expect or do, in their words: "Ready in about a minute", "People you know", "We're checking it". |
+| perpetual-badge | `ACTIVE`, `VERIFIED` or `SYNCED` on something that is never anything else | Show a status when it differs from normal or needs attention: `Sync failed`, `Syncing 3 of 12`. The normal state needs no badge. |
 
 ## Sets and assets
 

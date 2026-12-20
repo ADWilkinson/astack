@@ -76,7 +76,7 @@ Match the motion to the component's character: a dashboard is crisp and fast; a 
 
 - **Press**: every pressable element gets `:active { transform: scale(0.97) }` with a 100–160ms ease-out transition (0.95–0.98 range). Feedback on press, not on release.
 - **Never from nothing**: enter from `scale(0.95)` plus `opacity: 0`, never `scale(0)`.
-- **Origin-aware**: popovers, menus and tooltips scale from their trigger (`transform-origin: var(--transform-origin)` in Base UI and Radix, or computed from the trigger side). Modals stay centred.
+- **Origin-aware**: popovers, menus and tooltips scale from their trigger (`transform-origin: var(--transform-origin)` in Base UI; Radix names it per component, such as `var(--radix-popover-content-transform-origin)`; otherwise computed from the trigger side). Modals stay centred.
 - **Tooltips**: delay the first one; once one is open, neighbours open instantly with no animation.
 - **Percent translates**: `translateY(100%)` moves an element by its own height, which is how sheets and toasts hide without knowing their size.
 - **Asymmetric timing**: slow where the user is deciding (hold-to-confirm fills over 1–2s linear), fast where the system answers (release snaps back in 200ms ease-out).
@@ -151,7 +151,7 @@ A gesture has two phases, and mixing them is the usual reason one feels wrong. W
 
 ### 8. Keep every frame on time
 
-The budget is 16.7ms a frame at 60Hz and 8ms at 120Hz, which most phones now are. Design against the smaller number and a mid-range phone, not the laptop.
+The budget is 16.7ms a frame at 60Hz and 8.3ms on a 120Hz screen. Design against the smaller number and a mid-range phone, not the laptop.
 
 | Symptom | Cause and fix |
 | --- | --- |
@@ -207,7 +207,7 @@ Report the contract, the tokens used, what you watched (filmstrip paths, cases e
 | Where | Before | After | Why |
 | --- | --- | --- | --- |
 | `card.tsx:14` | `transition: all 300ms` | `transition: transform 200ms var(--ease-out)` | Name the properties; 300ms is slow for UI |
-| `popover.tsx:31` | `transform-origin: center` | `transform-origin: var(--transform-origin)` | It should grow from its trigger |
+| `popover.tsx:31` | `transform-origin: center` | `transform-origin: var(--transform-origin)` (Base UI) | It should grow from its trigger |
 
 End a review with a verdict: **approve** (nothing blocks), **approve with fixes** (only polish rows) or **block** (any row breaks a rule under Refuse, gets stuck when interrupted, ignores reduced motion or drops frames on the target device). A review that lists problems and then waves the change through is not a review.
 

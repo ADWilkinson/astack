@@ -21,7 +21,7 @@
       "name": "oneshot",
       "title": "oneshot",
       "summary": "Idea to merged, deployed, verified live and announced",
-      "example": "oneshot this: add annual pricing and take it all the way to production.",
+      "example": "/oneshot add annual pricing and take it all the way to production.",
       "stage": "own",
       "pairs": [
         "astack",
@@ -29,9 +29,9 @@
         "launch"
       ],
       "prompts": [
-        "oneshot this: add annual pricing and get it live",
-        "oneshot the empty-state fix and tell me when production serves it",
-        "oneshot this while I'm out: merge, deploy and post the update"
+        "/oneshot add annual pricing and get it live",
+        "/oneshot the empty-state fix and tell me when production serves it",
+        "/oneshot this while I'm out: merge, deploy and post the update"
       ]
     },
     {

@@ -8,7 +8,7 @@ It also audits a whole app's motion: every animated element with its `file:line`
 
 When you correct the same thing twice, or ask it to remember design feedback, it turns the corrections into rules in DESIGN.md with your words, a confirmed reason and a check where code can enforce one. Nothing is written without your approval.
 
-Point it at a site, screenshot, poster or video you like and it measures the taste instead of guessing: `taste.mjs` reads the faces, type scale, colours by how much of the page they cover, radii, spacing and the motion that really runs, then the values and a few numbered rules go into DESIGN.md.
+Point it at a site, screenshot or poster you like (for a video, take stills first) and it measures the taste instead of guessing: `taste.mjs` reads the faces, type scale, colours by how much of the page they cover, radii, spacing and the motion that really runs, then the values and a few numbered rules go into DESIGN.md.
 
 ## When to reach for it
 

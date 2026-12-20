@@ -22,20 +22,24 @@ npx astack-skills@latest update --agent all --scope global --dry-run
 npx astack-skills@latest doctor
 ```
 
-Update skips matching skills and upgrades copies that still match the receipt. It reports local changes as `modified` and exits with an error after upgrading any unmodified copies. A copy from before receipts is upgraded when it matches a published release (the package carries each release's skill hashes) and reported as `modified` when it was edited. An install from before receipts that holds every earlier skill counts as a full install, so update adds new skills to it. Use `--force` to replace those skill folders. Linked destinations are left alone, even with `--force`.
+Update skips matching skills and upgrades copies that still match the receipt. It reports local changes as `modified` and exits with an error after upgrading any unmodified copies. (`status` shows a changed copy that has no receipt as `different`.) A copy from before receipts is upgraded when it matches a published release (the package carries each release's skill hashes) and reported as `modified` when it was edited. An install from before receipts that holds every earlier skill counts as a full install, so update adds new skills to it. Use `--force` to replace those skill folders. Linked destinations are left alone, even with `--force`.
 
 If the last install selected all skills, update adds missing catalogue skills. For a selected install, it reports missing skills as `available`. Use `status` to see which copies can be upgraded. Add `--json` to any of these commands for machine-readable output.
 
 Doctor checks local tools and lists the receipt version and skill counts for each project and global destination. It reports whether GitHub CLI has a local credential; it makes no network call, so it does not validate that credential online. Use `--strict` to fail when Node 22+ or Chrome is unavailable.
 
-## Cursor
+## Grok Build (formerly Cursor)
+
+Cursor became Grok Build in November 2026. Its folders and the `--agent cursor` option kept their names:
 
 ```sh
 npx astack-skills@latest install --agent cursor
-npx astack-skills@latest update --agent cursor --scope global
+npx astack-skills@latest update --agent cursor
 ```
 
-`--agent cursor` uses `.cursor/skills/` in the project or `~/.cursor/skills/` with `--scope global`. Cursor also reads `.agents/skills/` and `.claude/skills/` in both scopes. `--agent all` still targets Claude Code and Codex, so an existing install there already covers Cursor. The repository also ships a Cursor plugin manifest at `.cursor-plugin/plugin.json`.
+`--agent cursor` uses `.cursor/skills/` in the project or `~/.cursor/skills/` with `--scope global`. The desktop app also reads `.agents/skills/` and `.claude/skills/` in both scopes, so an existing `--agent all` install already covers it. The repository ships a plugin manifest at `.cursor-plugin/plugin.json` too.
+
+The terminal app does not read those project folders. Install for it with `--agent codex --scope global`, which writes `~/.agents/skills/`, the one folder both apps read.
 
 ## Plugins
 
@@ -49,11 +53,11 @@ codex plugin marketplace add ADWilkinson/astack
 codex plugin add astack@adwilkinson
 ```
 
-Claude Code prefixes plugin skills, so `ship` becomes `/astack:ship`. Pick one route per client, npm or plugin, so skills aren't discovered twice. Start a new session after installing.
+Both clients prefix plugin skills, so `ship` becomes `/astack:ship` in Claude Code and `$astack:ship` in Codex. Pick one route per client, npm or plugin, so skills aren't discovered twice. Start a new session after installing.
 
 ## skills CLI
 
-The [skills](https://skills.sh) CLI reads this repository's `skills/` folder and installs into Claude Code, Codex, Cursor, Gemini CLI and the other agents it supports:
+The [skills](https://skills.sh) CLI reads this repository's `skills/` folder and installs into Claude Code, Codex, Grok Build, Gemini CLI and the other agents it supports:
 
 ```sh
 npx skills@latest add ADWilkinson/astack
@@ -74,9 +78,10 @@ Copy any folder from `skills/` into your client's skills directory. Keep each fo
 | `pr-state.mjs` | Node 22+, an authenticated GitHub CLI (`gh`), and Git to find the repo and branch from the checkout |
 | `verify-live.mjs`, `page-audit.mjs` | Node 22+ and network access to the URL |
 | `slop-scan.mjs`, `iso.mjs` | Node 22+ |
-| `render-gate.mjs` | Node 22+ and a local Chrome or Chromium |
+| `render-gate.mjs`, `pdf.mjs`, `taste.mjs` | Node 22+ and a local Chrome or Chromium |
 | `film.mjs` | Node 22+, a local Chrome or Chromium, and `ffmpeg` |
-| `pdf.mjs` | Node 22+ and a local Chrome or Chromium |
+| `fi.mjs` | Node 22.13+ or Bun, a local Chrome or Chromium, and `ffmpeg` for sheets and video |
+| `fix-history.mjs` | Node 22+ and Git |
 | `modern-web.mjs` | Node 22+ and npm; the first use downloads the pinned `modern-web-guidance` package with telemetry disabled |
 
 Each prints usage with `--help`. Run them from your project root, for example `node .claude/skills/ship/scripts/pr-state.mjs`.
@@ -85,4 +90,4 @@ Each prints usage with `--help`. Run them from your project root, for example `n
 
 They use whatever your agent already has: the repo, a shell, a browser, Slack, analytics, your hosting CLI. astack doesn't provide those or their credentials. When something is missing, the skill says what it couldn't check instead of pretending.
 
-`oneshot` only runs when you ask for it by name, because it merges and deploys. Everything else that has an outward effect (posting, messaging, production deploys, spending) waits for you to say so for that specific thing.
+`oneshot` only runs when you type it as a command (`/oneshot`, or `$oneshot` in Codex), because it merges and deploys. Everything else that has an outward effect (posting, messaging, production deploys, spending) waits for you to say so for that specific thing.

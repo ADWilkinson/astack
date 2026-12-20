@@ -54,7 +54,7 @@ Work in this order, batching every known fix into one push: **conflicts, then re
 
 **Review threads: verify, then fix or decline.**
 
-- Act only on comments newer than your latest push; older ones may already be addressed.
+- Read every unresolved thread, whatever its age. For one older than your latest push, check whether that push already dealt with it before changing anything.
 - Check every claim, especially from review bots, against the current code before changing anything. An outdated thread may still describe a live bug.
 - Fix real bugs in the intended case. Decline the rest with a written reason and list them as follow-ups: extra guards for cases that do not matter, unrequested tests, compatibility nobody needs. Keep the PR the size the goal needs.
 - Escalate to the user, rather than dismissing yourself, anything touching security, auth, billing, money or data migrations.

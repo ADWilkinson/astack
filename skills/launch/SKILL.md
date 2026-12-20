@@ -20,7 +20,7 @@ node <skill-dir>/scripts/shoot.mjs https://example.com --full
 
 Fix before announcing:
 
-- Share card: `og:title`, `og:description`, a 1200x630 `og:image` that loads over https, `twitter:card` = `summary_large_image`. Check how it renders: paste the URL into the platforms' card validators or a private message to yourself.
+- Share card: `og:title`, `og:description`, a 1200x630 `og:image` that loads over https, `twitter:card` = `summary_large_image`. Check how it renders: paste the URL into LinkedIn's Post Inspector, Meta's Sharing Debugger and X's post composer (X's own validator no longer shows a preview), or a private message to yourself.
 - Title and description say what it is and for whom in plain words.
 - First screen at 390px answers what it is, who it is for and what to do, with a working primary action.
 - Server-rendered content (the audit's "server text"), so link unfurlers and answer engines see more than a shell.
@@ -31,7 +31,7 @@ Fix before announcing:
 
 Put it in one folder (`launch/` or `docs/launch/`). Contents and formats in [kit](references/kit.md):
 
-- **Share card** rendered from HTML/SVG source with `render-gate.mjs`, committed with its source. The gate fails a card whose font fell back, whose copy drifted from `copy.md`, or whose text is cropped.
+- **Share card** rendered from HTML/SVG source with `render-gate.mjs`, committed with its source. The gate fails a card whose font fell back, whose copy drifted from `card/copy.txt`, or whose text is cropped.
 - **Demo media**: 3 to 5 screenshots at real sizes, and a 6 to 15 second clip of the core action if motion helps. Build the clip as an HTML composition and render it with `film.mjs`, so a fix is an edit and a re-render ([film](references/film.md)). A longer launch film follows the same reference: a beat budget with the real product visible within 3 seconds, one composition per aspect ratio, and four readings before it goes out. The product in a card, bento, device or clip is a capture from the live product or from `shoot.mjs`, placed as an image. Draw the frame. Do not draw the screen. Every number sits in that capture or in the agreed copy file. A number from a marketing note that is not in the copy file does not appear. Framing rules are in [kit](references/kit.md).
 - **Copy**: one-line description (60 characters or fewer), a short paragraph, a longer description, the X/LinkedIn post, a Show HN or community post if it fits, a changelog entry. Rules in [copy](references/copy.md).
 - **Tracker**: a CSV of where you will post or submit.

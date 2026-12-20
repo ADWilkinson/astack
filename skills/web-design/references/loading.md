@@ -28,7 +28,7 @@ Do not gate on the layout-shift entries in the performance timeline. Headless Ch
 
 ## Fonts
 
-When the brand face is a webfont, give the fallback `size-adjust`, `ascent-override`, `descent-override` and `line-gap-override` (or a face you have measured) so text does not move when the brand face arrives. `render-gate.mjs` still fails a face that never loads. Matching metrics covers the other failure: the face loads, and the page moves.
+When the brand face is a webfont, give the fallback `size-adjust`, `ascent-override`, `descent-override` and `line-gap-override` (or a face you have measured) so text does not move when the brand face arrives. Safari applies the three overrides only from 27.3 (December 2026); older versions have `size-adjust` alone, so check the swap there too. `render-gate.mjs` still fails a face that never loads. Matching metrics covers the other failure: the face loads, and the page moves.
 
 ## Done
 

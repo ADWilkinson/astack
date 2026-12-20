@@ -7,7 +7,7 @@ node <skill-dir>/scripts/modern-web.mjs search "confirmation modal dialog"
 node <skill-dir>/scripts/modern-web.mjs retrieve "dialog,accessibility"
 ```
 
-Use one generic capability per query. Read descriptions to select matching IDs; the example IDs are not substitutes for a search on a different task. Rephrase an empty search once, then record a coverage gap and use primary project documentation. Read any output file before relying on its contents. Keep private data and product paths out of search text.
+Use one generic capability per query. Read descriptions to select matching IDs; the example IDs are not substitutes for a search on a different task. Rephrase an empty search once, then record a coverage gap and use primary project documentation. Read any output file before relying on its contents. Keep private data and product paths out of search text. Guides link to each other with an `npx … modern-web-guidance@latest retrieve "<id>"` command; retrieve that id with this runner instead, because the upstream command is unpinned and sends telemetry.
 
 For a web code review, scan the smallest changed frontend file or directory from the owning checkout:
 

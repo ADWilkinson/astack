@@ -6,7 +6,7 @@ Everything `astack` does, then merges, deploys, proves production is serving the
 
 ## When to reach for it
 
-You're handing work over and walking away. "oneshot this: add annual pricing and get it live." It only runs when you say `oneshot` (or "full send"); the agent never picks it on its own, because it merges and deploys.
+You're handing work over and walking away: `/oneshot add annual pricing and get it live` (`$oneshot` in Codex). It only runs when you type the command. The agent never picks it on its own, because it merges and deploys.
 
 ## It's working if
 

@@ -15,13 +15,13 @@ Most visibility problems are boring and fixable: a page that crawlers cannot rea
 node <skill-dir>/scripts/page-audit.mjs https://example.com https://example.com/pricing https://example.com/vs/competitor
 ```
 
-For each URL it reports the redirect chain, noindex, canonical, title and description length, `html lang`, h1 count, how much text exists in server HTML, the share card and og:image (status, type, real dimensions), JSON-LD validity, robots.txt rules for Googlebot, Bingbot, OAI-SearchBot, ChatGPT-User, GPTBot, ClaudeBot, Claude-SearchBot, PerplexityBot, Google-Extended and Applebot-Extended, and whether the URL is in the sitemap.
+For each URL it reports the redirect chain, noindex, canonical, title and description length, `html lang`, h1 count, how much text exists in server HTML, the share card and og:image (status, type, real dimensions), JSON-LD validity, robots.txt rules for Googlebot, Bingbot, OAI-SearchBot, ChatGPT-User, GPTBot, ClaudeBot, Claude-SearchBot, Claude-User, PerplexityBot, Google-Extended and Applebot-Extended, and whether the URL is in the sitemap.
 
 Fix errors first. The usual culprits:
 
 - **Client-rendered content**: low "server text" means crawlers and answer engines see an empty shell. Render the core content on the server or prerender.
 - **Canonical points elsewhere**, often a trailing-slash, `www` or locale mismatch.
-- **Search bots blocked** by robots.txt, a WAF or bot protection. Training crawlers (GPTBot, Google-Extended) are a separate choice from search crawlers (OAI-SearchBot, Claude-SearchBot, PerplexityBot); keep the owner's opt-outs deliberate.
+- **Search bots blocked** by robots.txt, a WAF or bot protection. Training crawlers (GPTBot, ClaudeBot) are a separate choice from search crawlers (OAI-SearchBot, Claude-SearchBot, PerplexityBot). `Google-Extended` is not a crawler: it is a robots.txt token for training and grounding in Google's other AI products, with no effect on Search. Keep the owner's opt-outs deliberate.
 - **Not in the sitemap**, or the sitemap lists redirected URLs.
 - **Missing or broken share card**: also hurts click-through when links are shared.
 
@@ -31,7 +31,7 @@ Pick 8 to 20 queries real buyers type, from Search Console, support questions, s
 
 ## 3. Baseline
 
-- **Search Console** (if available): impressions, clicks, CTR and position for the cohort's pages and queries, for a dated window, with country and device filters written down.
+- **Search Console** (if available): impressions, clicks, CTR and position for the cohort's pages and queries, for a dated window, with country and device filters written down. Add its generative AI report, and AI Performance in Bing Webmaster Tools, for clicks and citations from AI answers.
 - **Answer engines**: a fresh conversation per query, no hints, three runs for the important ones. Record separately whether the product is **mentioned**, **cited** (linked) and **recommended**. A blocked or failed run is missing data, never a zero.
 
 The full protocol is in [search and answer measurement](references/search-and-answer-measurement.md).
@@ -46,7 +46,7 @@ Priority:
 2. Improve the existing best page for the intent: answer in the first paragraph, specifics over adjectives, a table where buyers compare, updated dates, internal links from related pages.
 3. A new page only for a distinct intent with no good existing page. Comparison and alternatives pages must be fair and current.
 
-Keep structured data consistent with visible content. No special file or markup guarantees inclusion in AI answers; Google's guidance is that ordinary SEO eligibility applies (see the reference for current docs).
+Keep structured data consistent with visible content. No special file or markup guarantees inclusion in AI answers. Google's guidance is that ordinary SEO eligibility applies, provided the property has not opted out with Search Console's generative AI control (see the reference for current docs).
 
 Ship the fix (`ship` if installed) and re-run `page-audit.mjs` against production.
 

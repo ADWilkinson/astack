@@ -2,7 +2,7 @@
 
 ## Isometric
 
-Projection used by `iso.mjs` (2:1, 30 degrees), with `s` px per world unit:
+Projection used by `iso.mjs` (true isometric, 30 degrees), with `s` px per world unit:
 
 ```
 screenX = originX + (x - y) * 0.866 * s
@@ -73,7 +73,7 @@ A cover drawing does not replace showing the product. Pair it with the real inte
 - 1200x630 for Open Graph and X `summary_large_image`. Keep important text inside the central ~1000x500; some clients crop.
 - Render via `shoot.mjs`: `node <skill-dir>/scripts/shoot.mjs card.html --widths 1200 --height 630 --themes light --scale 1 --out public/og`.
 - Content-hash the filename (or bump a query string) when it changes; social platforms cache aggressively.
-- Under 1 MB, PNG for flat art, JPEG/WebP for photographic.
+- Under 600 KB, WhatsApp's limit for a link preview. PNG for flat art, JPEG/WebP for photographic.
 
 ## Image generation (when code is the wrong tool)
 

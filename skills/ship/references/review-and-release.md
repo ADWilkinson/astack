@@ -66,7 +66,7 @@ Serving proof comes from the target itself: a version endpoint, a response heade
 
 Make every app answer "what are you running?":
 
-- Next.js: `app/api/version/route.ts` returning `{ sha: process.env.VERCEL_GIT_COMMIT_SHA }` (or your platform's equivalent).
+- Next.js: `app/api/version/route.ts` returning `{ sha: process.env.VERCEL_GIT_COMMIT_SHA }` (or your platform's equivalent). On Vercel it is empty until the project exposes system environment variables.
 - Any server: an `x-app-version` response header set from the build's commit.
 - Static sites: write `/version.json` at build time.
 

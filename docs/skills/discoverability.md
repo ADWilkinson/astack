@@ -14,6 +14,6 @@ page-audit.mjs reports no errors on the target pages, the cohort and baseline ar
 
 ## Common questions
 
-**Is there a magic AI-search file?** No. Ordinary SEO eligibility and useful, specific content are the foundation.
+**Is there a magic AI-search file?** No. Ordinary SEO eligibility and useful, specific content are the foundation. Google does have an opt-out in Search Console, so check that nobody has switched it on.
 
 [Skill source](../../skills/discoverability/SKILL.md)

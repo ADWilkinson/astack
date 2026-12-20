@@ -43,7 +43,7 @@ The minimum for anything that ships. Check these while building, then once more 
 - Tap targets 44 by 44px on touch layouts, including icon buttons and close buttons.
 - Hover styles sit inside `@media (hover: hover) and (pointer: fine)`; touch gets `:active` instead.
 - Buttons say what happens ("Send invoice"), links say where they go. No "Click here", no bare "Submit" when there is a better verb.
-- Disabled controls explain why when it is not obvious.
+- Disabled controls keep the action as their label ("Import", not "Select items to import") and say beside it what is missing when that is not obvious.
 - Loading shows what is pending without implying success. The skeleton is the loaded layout with bones in place of content, and `shoot.mjs --shift` reports any region that moves. See [loading](loading.md).
 
 ## Motion

@@ -27,7 +27,7 @@ button, [role="button"], .tab, .chip { user-select: none; -webkit-user-select: n
 }
 ```
 
-Set the `theme-color` values to the colour at the very top of the page (the header), not the brand colour.
+Set the `theme-color` values to the colour at the very top of the page (the header), not the brand colour. Chrome on Android and installed web apps use these tags. Safari on iOS 26 and later ignores them in a browser tab and takes the tint from the `background-color` of `body` and of fixed or sticky bars, so set those for each theme too.
 
 ## Symptom table
 
@@ -43,7 +43,7 @@ Set the `theme-color` values to the colour at the very top of the page (the head
 | Content stops short of the notch, or sits under the home bar | `viewport-fit=cover` in the viewport meta, then `env(safe-area-inset-*, 0px)` padding on fixed headers, tab bars, toasts and sheets. Without the meta tag the insets are all zero. |
 | Long-press selects a button's label, or iOS shows the copy callout | `user-select: none` and `-webkit-touch-callout: none` on controls only. Never on `body`: people copy addresses, order numbers and errors. |
 | Swiping a carousel scrolls the page too | `touch-action: pan-y` on a horizontal gesture surface; prefer native `scroll-snap-type: x mandatory` over a hand-rolled carousel. |
-| Status bar the wrong colour in one theme | One `theme-color` per colour scheme; update it from JS if the theme toggles by class. |
+| Status bar the wrong colour in one theme | One `theme-color` per colour scheme; update it from JS if the theme toggles by class. In a Safari tab on iOS 26 or later, fix the `background-color` of `body` and the top bar instead. |
 
 ## What shoot.mjs can see from a desktop
 

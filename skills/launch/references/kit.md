@@ -7,6 +7,7 @@ launch/
   README.md          what is launching, date, links, owner
   card/
     card.html        share card source (real fonts and tokens)
+    copy.txt         the exact words on the card, one line each
     og.png           1200x630 render
     og-square.png    1200x1200 for platforms that crop square (optional)
   media/
@@ -24,7 +25,7 @@ launch/
 - One message: the product name, what it does in under eight words, and either the product itself (a real screenshot crop) or one strong graphic. No paragraphs.
 - Keep important content inside the central ~1000x500; platforms crop edges.
 - Test it on a dark and a light feed background; a white card with no border disappears on a white feed.
-- Under 1 MB. Change the filename or add `?v=` when it changes; platforms cache cards for days.
+- Under 600 KB, WhatsApp's limit for a link preview. Change the filename or add `?v=` when it changes; platforms cache cards for days.
 
 ## Screenshots
 

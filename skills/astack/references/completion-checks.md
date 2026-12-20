@@ -31,7 +31,7 @@ Run this before writing "done". Every line is either checked, not applicable (sa
 | --- | --- |
 | Local | Files saved, local checks green. |
 | PR-ready | `pr-state.mjs` reports no blockers on the current head. |
-| Staging / production | `verify-live.mjs` finds this revision or the changed content at the target URL, and the changed behaviour was exercised there. |
+| Staging / production | The target URL serves this revision or the changed content (`verify-live.mjs` in `ship` checks this, if installed), and the changed behaviour was exercised there. |
 | Update sent | Permalink to the message in the right channel or thread. |
 | Automation | The installed job has run once through its scheduler and its output was read. |
 

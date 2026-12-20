@@ -1,6 +1,6 @@
 # Verify map
 
-The second agent to test a product should not rediscover how to start it, sign in and reach the screen that matters. After a dogfood run, write what you learned where the next run finds it: a `## Verify` section in AGENTS.md, a `docs/VERIFY.md`, or a project skill at `.agents/skills/verify/SKILL.md` when the procedure is long. Ask before adding a new file to someone's repo; updating an existing one in the same PR is fine. The idea of a project-local verification skill comes from pstack's create-verification-skill ([cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack), MIT).
+The second agent to test a product should not rediscover how to start it, sign in and reach the screen that matters. After a dogfood run, write what you learned where the next run finds it: a `## Verify` section in AGENTS.md, a `docs/VERIFY.md`, or a project skill when the procedure is long (`.claude/skills/verify/SKILL.md` for Claude Code, `.agents/skills/verify/SKILL.md` for Codex). Ask before adding a new file to someone's repo; updating an existing one in the same PR is fine. The idea of a project-local verification skill comes from pstack's create-verification-skill ([cursor/plugins](https://github.com/cursor/plugins/tree/main/pstack), MIT).
 
 ## What goes in it
 
@@ -13,6 +13,7 @@ The second agent to test a product should not rediscover how to start it, sign i
 
 ## Journeys
 | Journey | Start | Steps (selectors or labels) | Expected | Last passed |
+| --- | --- | --- | --- | --- |
 | Checkout, card | /pricing | Choose "Annual" > Pay > test card 4242 | Receipt shows annual price; order_created fires once | 2026-12-06 at abc1234 |
 
 ## Traps

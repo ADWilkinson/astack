@@ -14,7 +14,7 @@ The request, word for word:
 
 ![First run: warm cream, serif headline, orange accent](img/pawpath-first-run-1440.jpg)
 
-With astack 0.4 the agent escaped the purple template, kept every fact and fixed mobile. A blind judge scored it 20 out of 20 against 14 for the run without astack.
+With astack 0.3 the agent escaped the purple template, kept every fact and fixed mobile. A blind judge scored it 20 out of 20 against 14 for the run without astack.
 
 It also landed on warm cream, a big serif headline and a terracotta accent, which is the single most common look AI design produces right now. The judge didn't catch it, and neither did the skill, because astack's anti-pattern list described last year's defaults.
 
@@ -28,7 +28,7 @@ astack 0.5 names the current defaults, makes the agent write a token plan and te
 | --- | --- |
 | ![Before on a phone](img/pawpath-before-390-light.jpg) | ![After on a phone](img/pawpath-after-390.jpg) |
 
-Same request, a direction taken from the subject: park greens, the canal and the River Lea on a sketch map of the three parks Jess walks, and a tennis-ball yellow used only for things you can tap. The unsupported stats are gone, the price table compares at a glance on a phone, a call bar sits at the bottom of the screen, and the decisions are written into [DESIGN.md](../examples/pawpath/DESIGN.md) for the next change. The scanner finds nothing on it.
+Same request, a direction taken from the subject: park greens, the canal and the River Lea on a sketch map of the three parks Jess walks, and a tennis-ball yellow used only for things you act on or follow. The unsupported stats are gone, the price table compares at a glance on a phone, a call bar sits at the bottom of the screen, and the decisions are written into [DESIGN.md](../examples/pawpath/DESIGN.md) for the next change. The scanner finds nothing on it.
 
 It isn't perfect. The headline is bigger than it needs to be and a few paragraphs leave short last lines, which `shoot.mjs` reports. Those are the next pass.
 

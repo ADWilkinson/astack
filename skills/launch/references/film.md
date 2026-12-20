@@ -33,15 +33,16 @@ A minimal composition:
   .b2 { animation: show 3.2s 2.6s both }
   .b3 { animation: arrive 2.4s 5.6s both }
   .shot { width: 1400px; border-radius: 16px; box-shadow: 0 24px 60px rgb(14 23 38 / .18) }
-  .b2 .shot { animation: rise .5s 2.6s cubic-bezier(.2, .8, .2, 1) both }
+  .b2 .shot { animation: rise .5s 2.6s cubic-bezier(.2, .8, .2, 1) both, push .5s 4.2s cubic-bezier(.2, .8, .2, 1) both }
   @keyframes leave { 0%, 88% { opacity: 1 } 100% { opacity: 0 } }
   @keyframes show { 0%, 100% { opacity: 0 } 10%, 90% { opacity: 1 } }
   @keyframes arrive { 0% { opacity: 0; transform: translateY(24px) } 15%, 100% { opacity: 1; transform: none } }
   @keyframes rise { from { transform: translateY(40px) } }
+  @keyframes push { to { scale: 1.08 } }
 </style>
-<div class="beat b1">Sell USDC for cash</div>
+<div class="beat b1">Send a quote in one link</div>
 <div class="beat b2"><img class="shot" src="shots/1440-light.png" alt=""></div>
-<div class="beat b3">usdctofiat.xyz</div>
+<div class="beat b3">example.com</div>
 </html>
 ```
 
@@ -49,7 +50,7 @@ A minimal composition:
 node <skill-dir>/scripts/film.mjs launch/media/demo.html --size 1920x1080 --out launch/media/demo.mp4 --poster launch/media/demo-poster.png --poster-at 3
 ```
 
-The first beat is fully visible at 0s and only fades on its way out, so the film opens on words. Each beat starts 200ms before the one before it has gone, so no frame between beats is empty, and the last beat holds to the end. `film.mjs` fails a film that opens on a flat or black frame.
+The first beat is fully visible at 0s and only fades on its way out, so the film opens on words. The screenshot rises in, then pushes in once while it holds, because `film.mjs` fails a film that is still for nine tenths of its length. Each beat starts 200ms before the one before it has gone, so no frame between beats is empty, and the last beat holds to the end. `film.mjs` fails a film that opens on a flat or black frame.
 
 ## Beat budget
 

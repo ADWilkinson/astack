@@ -6,11 +6,13 @@
 bun run check
 ```
 
-Validates the catalogue, both client manifests, versions, picker metadata, that every skill's links resolve inside its own folder, and that each skill's copy of a shared script matches `shared/`. The required gate runs the package and installer boundary tests, followed by the packed consumer smoke:
+Validates the catalogue, all four plugin manifests, versions, picker metadata, that every skill's links resolve inside its own folder, and that each skill's copy of a shared script matches `shared/`. The required gate runs the package and installer boundary tests, followed by the packed consumer smoke:
 
 - `tests/package.test.ts`: the validator rejects broken packages (bad metadata, missing or escaping links, version drift).
 - `tests/install.test.ts`: the installer against throwaway projects (conflicts, `--force`, symlinks, the compiled Node build).
+- `tests/self-improve.test.ts`: the daily run's gate and source scan.
 - `scripts/smoke.ts`: packs the CLI, installs the tarball offline into a temporary project, compares both installed client views byte for byte and runs every installed script's help.
+- `evals/tasks/modern-web/runner-contract.mjs`: the web-guidance runner's pinned version, telemetry setting and path limits.
 
 `bun test` is the full optional suite. In addition to the boundary tests it includes:
 

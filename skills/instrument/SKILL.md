@@ -20,7 +20,7 @@ Check existing events and dashboards first. Reuse an event whose meaning matches
 
 ## 2. Design the events
 
-Follow the project's taxonomy if it has one. If not, use [taxonomy](references/taxonomy.md): a small set of canonical events with typed, primitive properties, named `object_verb` in snake_case.
+Follow the project's taxonomy if it has one. If not, use [taxonomy](references/taxonomy.md): a small set of canonical events with typed, primitive properties, named in snake_case, `object_verb` where there is an object.
 
 For each event, decide:
 

@@ -47,13 +47,13 @@ For the page that should answer the query:
 
 One run's omission is an observation; a repeated pattern is a finding.
 
-Current platform guidance: [Google AI features](https://developers.google.com/search/docs/appearance/ai-features), [OpenAI crawlers](https://developers.openai.com/api/docs/bots). Training and search crawlers are separate controls; keep the owner's opt-outs deliberate.
+Current platform guidance: [Google's AI optimisation guide](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide), [Search Console's generative AI control](https://support.google.com/webmasters/answer/16908024) (on by default; a property that opts out is left out of AI Overviews and AI Mode), [Google's crawlers and robots.txt tokens](https://developers.google.com/crawling/docs/crawlers-fetchers/google-common-crawlers), [OpenAI crawlers](https://developers.openai.com/api/docs/bots) and [Anthropic crawlers](https://support.claude.com/en/articles/8896518). Training and search crawlers are separate controls; keep the owner's opt-outs deliberate.
 
 ## Readout after a release
 
-- Confirm the fix is live first (`verify-live.mjs`, `page-audit.mjs`). Then wait for recrawl; days to weeks depending on the site. A same-day unchanged answer is not a failed fix.
+- Confirm the fix is live first with `page-audit.mjs` (and `verify-live.mjs` from `ship`, if installed). Then wait for recrawl; days to weeks depending on the site. A same-day unchanged answer is not a failed fix.
 - Re-run the same cohort, same protocol. Report valid-run counts per engine.
-- Search Console: equal-length windows, same country and device filters, impressions, clicks and CTR together, page and query detail kept. AI Overview traffic is folded into the Web report; it cannot be isolated there.
+- Search Console: equal-length windows, same country and device filters, impressions, clicks and CTR together, page and query detail kept. AI Overview and AI Mode traffic is counted in the Web report and also shown on its own in Search Console's [generative AI report](https://support.google.com/webmasters/answer/16984139): clicks, impressions and CTR by page, country, device and date, without queries. For Copilot and Bing's AI answers, use [AI Performance](https://blogs.bing.com/webmaster/2026/2/Introducing-AI-Performance-in-Bing-Webmaster-Tools-Public-Preview/) in Bing Webmaster Tools, which lists cited pages and grounding queries.
 - Analytics: visits to the affected landing pages and the qualified action, test traffic excluded. Referrers from AI products are often missing; say so.
 - Name what else changed in the window: other releases, campaigns, seasonality, model updates.
 - End with continue, change, stop or wait, and the next read date. Use causal language only if the design supports it.
