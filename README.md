@@ -5,7 +5,7 @@
 </picture>
 </h1>
 
-[![npm](https://img.shields.io/npm/v/astack-skills?color=24563a&label=npm)](https://www.npmjs.com/package/astack-skills) [![check](https://github.com/ADWilkinson/astack/actions/workflows/check.yml/badge.svg)](https://github.com/ADWilkinson/astack/actions/workflows/check.yml) [![license](https://img.shields.io/npm/l/astack-skills?color=24563a)](LICENSE)
+[![npm](https://img.shields.io/npm/v/astack-skills?color=24563a&label=npm)](https://www.npmjs.com/package/astack-skills) [![check](https://github.com/ADWilkinson/astack/actions/workflows/check.yml/badge.svg)](https://github.com/ADWilkinson/astack/actions/workflows/check.yml)
 
 I use these thirteen skills with Claude Code, Codex and Grok Build (formerly Cursor). Eleven come with scripts so the agent can check its work.
 
