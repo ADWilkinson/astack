@@ -19,6 +19,7 @@ The checks that decide whether a change can merge or is live had the same kinds 
 
 - `verify-live` refuses an empty `--expect`, `--contains` or `--absent`. An unset variable used to report SERVING. It compares text as a reader sees it, so an escaped apostrophe no longer hides old copy, accepts the short SHA a site shows, and gives up on a server that never answers.
 - `pr-state` counts the newest run of each check rather than the worst, so a check that failed and then passed on a re-run reads as passed. A head with no checks is pending for three minutes instead of ready at once. `--watch` no longer reports old comments as new after a rate limit.
+- `page-audit` fails a page whose `noindex` is in a second robots tag or written as `none`, merges the `robots.txt` groups that name the same crawler, matches rules against the query string, and treats a `robots.txt` that returns a server error as closed. It reads every declared sitemap, gzipped ones too, and looks for the exact URL.
 
 ## 0.16.7
 

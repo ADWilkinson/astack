@@ -2,6 +2,8 @@
 // Audit what search engines, answer engines and share previews actually get
 // from a URL: status and redirects, indexability, canonical, metadata, share
 // card, structured data, robots rules for search/AI crawlers and the sitemap.
+import { gunzipSync } from "node:zlib";
+
 const HELP = `page-audit: what crawlers and link previews see at a URL
 
 Usage:
@@ -12,21 +14,33 @@ canonical (and whether it points elsewhere), title/description length,
 Open Graph and Twitter card tags, og:image reachability, type and size,
 JSON-LD blocks that fail to parse, html lang, h1 count, hreflang, and
 robots.txt rules for major search and AI crawlers plus sitemap presence.
-Exit code: 0 no errors, 2 errors found, 1 could not run.
+It reads the HTML the server sends and runs no scripts. A request with no
+answer fails after 15 seconds.
+Exit code: 0 no errors, 2 errors found or a URL could not be read, 1 bad
+arguments.
 `;
 
 const argv = process.argv.slice(2);
 if (!argv.length || argv.includes("--help") || argv.includes("-h")) { process.stdout.write(HELP); process.exit(argv.length ? 0 : 1); }
+function die(msg) { process.stderr.write(`page-audit: ${msg}\n`); process.exit(1); }
 const json = argv.includes("--json");
-const urls = argv.filter(a => !a.startsWith("--"));
+const urls = argv.filter(a => a !== "--json");
+if (!urls.length) die("a URL is required");
+for (const url of urls) {
+  if (url.startsWith("-")) die(`unknown option ${url}`);
+  if (!/^https?:\/\//i.test(url) || !URL.canParse(url)) die(`not an http or https URL: ${url}`);
+}
 const UA = "Mozilla/5.0 (compatible; page-audit/1; +https://github.com/ADWilkinson/astack)";
 const CRAWLERS = ["Googlebot", "Bingbot", "OAI-SearchBot", "ChatGPT-User", "GPTBot", "ClaudeBot", "Claude-SearchBot", "Claude-User", "PerplexityBot", "Google-Extended", "Applebot-Extended"];
 
-async function fetchChain(url, method = "GET") {
+const get = (url, init = {}) => fetch(url, { signal: AbortSignal.timeout(15_000), ...init, headers: { "user-agent": UA, ...init.headers } });
+const why = e => e.name === "TimeoutError" ? "no answer within 15s" : [e.message, e.cause?.code ?? e.cause?.message].filter(Boolean).join(": ");
+
+async function fetchChain(url) {
   const chain = [];
   let current = url;
   for (let i = 0; i < 10; i++) {
-    const res = await fetch(current, { method, redirect: "manual", headers: { "user-agent": UA, accept: "text/html,*/*" } });
+    const res = await get(current, { redirect: "manual", headers: { accept: "text/html,*/*" } });
     chain.push(`${res.status} ${current}`);
     const loc = res.headers.get("location");
     if (res.status >= 300 && res.status < 400 && loc) { current = new URL(loc, current).href; continue; }
@@ -35,34 +49,65 @@ async function fetchChain(url, method = "GET") {
   throw new Error(`redirect loop from ${url}`);
 }
 
-const attr = (tag, name) => new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(tag)?.slice(2).find(v => v !== undefined);
-const decode = s => s?.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d))).replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
-function metas(html) {
+const NAMED = { __proto__: null, amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+const decode = text => text.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(\w+));/gi, (whole, hex, decimal, name) => {
+  if (name) return NAMED[name.toLowerCase()] ?? whole;
+  const code = hex ? parseInt(hex, 16) : Number(decimal);
+  return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+}).trim();
+
+// A quoted value may hold ">", so a tag ends at the first one outside quotes.
+const TAG_REST = `(?:=\\s*"[^"]*"|=\\s*'[^']*'|(?!=\\s*["'])[^>])*`;
+function attributes(source) {
   const out = {};
-  for (const m of html.matchAll(/<meta\b[^>]*>/gi)) {
-    const key = (attr(m[0], "property") ?? attr(m[0], "name"))?.toLowerCase();
-    const content = attr(m[0], "content");
-    if (key && content !== undefined) (out[key] ??= decode(content));
-  }
+  for (const [, name, double, single, bare] of source.matchAll(/([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>][^\s>]*)))?/g))
+    out[name.toLowerCase()] ??= decode(double ?? single ?? bare ?? "");
   return out;
 }
-const links = (html, rel) => [...html.matchAll(/<link\b[^>]*>/gi)].filter(m => (attr(m[0], "rel") ?? "").toLowerCase().split(/\s+/).includes(rel)).map(m => m[0]);
+const tags = (markup, name) => [...markup.matchAll(new RegExp(`<${name}\\b(${TAG_REST})>`, "gi"))].map(m => attributes(m[1]));
+
+// Split a page into its markup and its scripts in one pass from the top, so that a script inside a comment, or
+// "<!--" inside a script, is read the way a browser reads it.
+function parse(html) {
+  const scripts = [];
+  const markup = html.replace(new RegExp(`<!--[\\s\\S]*?-->|<(script|style|svg)\\b(${TAG_REST})>([\\s\\S]*?)</\\1\\s*>`, "gi"), (_, name, rest, body) => {
+    if (name?.toLowerCase() === "script") scripts.push({ ...attributes(rest), body });
+    return " ";
+  });
+  return { markup, scripts };
+}
+
+// Every directive a search engine obeys: all robots tags together with the header. In the header an agent
+// prefix ("otherbot: noindex") limits what follows to that agent.
+const SEARCH_AGENTS = ["robots", "googlebot", "bingbot"];
+function robotsDirectives(header, meta) {
+  const found = meta.filter(m => SEARCH_AGENTS.includes(m.name?.toLowerCase())).flatMap(m => (m.content ?? "").split(","));
+  let agent = "robots";
+  for (const part of (header ?? "").split(",")) {
+    const [, prefix, rest] = /^\s*(?!max-|unavailable_after)([\w-]+)\s*:(.*)$/i.exec(part) ?? [];
+    if (prefix) agent = prefix.toLowerCase();
+    if (SEARCH_AGENTS.includes(agent)) found.push(rest ?? part);
+  }
+  return found.map(d => d.trim().toLowerCase()).filter(Boolean);
+}
 
 function robotsRules(txt) {
   const groups = []; let cur = null, lastWasAgent = false;
   for (const raw of txt.split(/\r?\n/)) {
     const line = raw.replace(/#.*/, "").trim(); if (!line) continue;
     const [k, ...rest] = line.split(":"); const key = k.trim().toLowerCase(), val = rest.join(":").trim();
-    if (key === "user-agent") { if (!lastWasAgent) groups.push(cur = { agents: [], rules: [] }); cur.agents.push(val.toLowerCase()); lastWasAgent = true; }
+    // Only the product token counts: "Googlebot/2.1" is googlebot.
+    if (key === "user-agent") { if (!lastWasAgent) groups.push(cur = { agents: [], rules: [] }); cur.agents.push(/^(?:\*|[a-z_-]+)/i.exec(val)?.[0].toLowerCase()); lastWasAgent = true; }
     else { lastWasAgent = false; if (cur && (key === "allow" || key === "disallow")) cur.rules.push({ allow: key === "allow", path: val }); }
   }
   return groups;
 }
 function allowed(groups, agent, path) {
-  const g = groups.find(x => x.agents.includes(agent.toLowerCase())) ?? groups.find(x => x.agents.includes("*"));
-  if (!g) return true;
+  // Groups that name the same agent are one group (RFC 9309, 2.2.1); "*" applies only when none names it.
+  const rulesFor = name => groups.filter(g => g.agents.includes(name));
+  const named = rulesFor(agent.toLowerCase()), applies = named.length ? named : rulesFor("*");
   let best = null;
-  for (const r of g.rules) {
+  for (const r of applies.flatMap(g => g.rules)) {
     if (!r.path) continue;
     const re = new RegExp("^" + r.path.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\\\$$/, "$"));
     if (re.test(path) && (!best || r.path.length > best.path.length || (r.path.length === best.path.length && r.allow))) best = r;
@@ -70,34 +115,61 @@ function allowed(groups, agent, path) {
   return best ? best.allow : true;
 }
 
+const MAX_SITEMAPS = 20;
+const sameUrl = (a, b) => { const plain = u => (URL.canParse(u) ? new URL(u).href : u).replace(/\/$/, ""); return plain(a) === plain(b); };
+// Look for a URL in the named sitemaps, following an index to its children, until it turns up.
+async function findInSitemaps(declared, url) {
+  const queue = [...new Set(declared)], read = [], failed = [];
+  let found = false, locs = 0;
+  while (queue.length && !found && read.length + failed.length < MAX_SITEMAPS) {
+    const at = queue.shift();
+    try {
+      const r = await get(at);
+      if (!r.ok) { failed.push(`${at} (HTTP ${r.status})`); continue; }
+      const bytes = Buffer.from(await r.arrayBuffer());
+      const xml = (bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes).toString("utf8");
+      const entries = [...xml.matchAll(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]\s]+)/gi)].map(m => decode(m[1]));
+      read.push(at);
+      if (/<sitemapindex\b/i.test(xml)) queue.push(...entries.filter(entry => URL.canParse(entry) && !read.includes(entry)));
+      else { locs += entries.length; found = entries.some(entry => sameUrl(entry, url)); }
+    } catch (e) { failed.push(`${at} (${why(e)})`); }
+  }
+  return { read, failed, locs, found, unread: found ? 0 : queue.length };
+}
+
 async function audit(url) {
   const errors = [], warnings = [], facts = {};
   const { res, chain, finalUrl } = await fetchChain(url);
-  const html = await res.text();
+  const { markup, scripts } = parse(await res.text());
   facts.chain = chain; facts.status = res.status; facts.finalUrl = finalUrl;
   if (chain.length > 2) warnings.push(`${chain.length - 1} redirects before the final page`);
   if (res.status >= 400) errors.push(`final status ${res.status}`);
   const xr = res.headers.get("x-robots-tag");
-  const m = metas(html);
-  const robotsMeta = [m.robots, m.googlebot].filter(Boolean).join(", ");
+  const meta = tags(markup, "meta"), links = tags(markup, "link"), m = {};
+  for (const t of meta) { const key = (t.property ?? t.name)?.toLowerCase(); if (key && t.content !== undefined) m[key] ??= t.content; }
+  const robotsMeta = meta.filter(t => SEARCH_AGENTS.includes(t.name?.toLowerCase()) && t.content).map(t => t.content).join(", ");
   facts.robots = [xr && `header: ${xr}`, robotsMeta && `meta: ${robotsMeta}`].filter(Boolean).join("; ") || "indexable (no directives)";
-  if (/noindex/i.test(`${xr} ${robotsMeta}`)) errors.push("noindex directive present");
-  if (/nosnippet|max-snippet:\s*0/i.test(`${xr} ${robotsMeta}`)) warnings.push("snippet restricted: answer engines and results get little or no text");
+  const directives = robotsDirectives(xr, meta);
+  if (directives.some(d => d === "noindex" || d === "none")) errors.push("noindex directive present");
+  if (directives.some(d => d === "nosnippet" || /^max-snippet:\s*0$/.test(d))) warnings.push("snippet restricted: answer engines and results get little or no text");
 
-  const canonical = links(html, "canonical").map(t => attr(t, "href"))[0];
-  facts.canonical = canonical ? new URL(canonical, finalUrl).href : null;
+  const rel = name => links.filter(t => t.rel?.toLowerCase().split(/\s+/).includes(name));
+  const canonicals = [...new Set(rel("canonical").map(t => t.href).filter(Boolean))], canonical = canonicals[0];
+  facts.canonical = canonical && URL.canParse(canonical, finalUrl) ? new URL(canonical, finalUrl).href : null;
   if (!canonical) warnings.push("no canonical link");
+  else if (canonicals.length > 1) warnings.push(`${canonicals.length} different canonical links; search engines may ignore them all: ${canonicals.join(", ")}`);
+  else if (!facts.canonical) warnings.push(`canonical is not a URL: ${canonical}`);
   else if (facts.canonical.replace(/\/$/, "") !== finalUrl.replace(/\/$/, "")) warnings.push(`canonical points elsewhere: ${facts.canonical}`);
 
-  const title = decode(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]?.replace(/\s+/g, " "));
-  facts.title = title ?? null; facts.description = m.description ?? null;
+  const title = decode(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(markup)?.[1]?.replace(/\s+/g, " ") ?? "");
+  facts.title = title || null; facts.description = m.description ?? null;
   if (!title) errors.push("missing <title>"); else if (title.length > 65) warnings.push(`title ${title.length} chars (likely truncated past ~60)`); else if (title.length < 15) warnings.push(`title only ${title.length} chars`);
   if (!m.description) warnings.push("missing meta description"); else if (m.description.length > 170 || m.description.length < 50) warnings.push(`meta description ${m.description.length} chars (aim ~70-160)`);
-  const lang = /<html\b[^>]*\blang\s*=\s*["']?([\w-]+)/i.exec(html)?.[1];
-  facts.lang = lang ?? null; if (!lang) warnings.push("no html lang attribute");
-  const h1 = (html.match(/<h1\b/gi) ?? []).length; facts.h1 = h1;
+  const lang = tags(markup, "html")[0]?.lang;
+  facts.lang = lang || null; if (!lang) warnings.push("no html lang attribute");
+  const h1 = tags(markup, "h1").length; facts.h1 = h1;
   if (h1 === 0) warnings.push("no <h1> in server HTML (client-rendered pages give crawlers less)"); if (h1 > 1) warnings.push(`${h1} <h1> elements`);
-  const textLen = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/gi, " ").replace(/\s+/g, " ").trim().length;
+  const textLen = markup.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length;
   facts.serverTextChars = textLen; if (textLen < 400) warnings.push(`only ${textLen} chars of text in server HTML; content may be client-rendered`);
 
   const og = Object.fromEntries(Object.entries(m).filter(([k]) => k.startsWith("og:") || k.startsWith("twitter:")));
@@ -106,10 +178,10 @@ async function audit(url) {
   if (!m["twitter:card"]) warnings.push("missing twitter:card (X falls back to a small or no preview)");
   else if (m["twitter:card"] !== "summary_large_image" && m["og:image"]) warnings.push(`twitter:card is ${m["twitter:card"]}; use summary_large_image for a full-width card`);
   if (m["og:image"]) {
-    const img = new URL(m["og:image"], finalUrl).href;
-    if (!/^https:/.test(img)) warnings.push("og:image is not absolute https");
+    if (!/^https:\/\//i.test(m["og:image"])) warnings.push(`og:image is not an absolute https URL: ${m["og:image"]}`);
     try {
-      const r = await fetch(img, { headers: { "user-agent": UA } });
+      const img = new URL(m["og:image"], finalUrl).href;
+      const r = await get(img);
       const buf = new Uint8Array(await r.arrayBuffer());
       const type = r.headers.get("content-type") ?? "";
       facts.ogImage = { url: img, status: r.status, type, bytes: buf.length, ...imageSize(buf) };
@@ -118,48 +190,38 @@ async function audit(url) {
       if (buf.length > 5 * 1024 * 1024) warnings.push(`og:image ${(buf.length / 1048576).toFixed(1)} MB (some previewers give up above ~5 MB)`);
       if (facts.ogImage.width && (facts.ogImage.width < 1200 || Math.abs(facts.ogImage.width / facts.ogImage.height - 1.91) > 0.15))
         warnings.push(`og:image ${facts.ogImage.width}x${facts.ogImage.height}; 1200x630 renders cleanly everywhere`);
-    } catch (e) { errors.push(`og:image fetch failed: ${e.message}`); }
+    } catch (e) { errors.push(`og:image fetch failed: ${why(e)}`); }
   }
 
-  const ld = [...html.matchAll(/<script[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
   facts.jsonLd = [];
-  for (const [, body] of ld) {
+  for (const { body } of scripts.filter(s => /^application\/ld\+json\b/i.test(s.type ?? ""))) {
     try { const data = JSON.parse(body); const items = [].concat(data["@graph"] ?? data); facts.jsonLd.push(...items.map(x => x["@type"]).flat()); }
     catch { errors.push("a JSON-LD block does not parse"); }
   }
-  const hreflang = links(html, "alternate").filter(t => attr(t, "hreflang")).map(t => `${attr(t, "hreflang")} ${attr(t, "href")}`);
+  const hreflang = rel("alternate").filter(t => t.hreflang).map(t => `${t.hreflang} ${t.href}`);
   if (hreflang.length) facts.hreflang = hreflang;
 
-  const origin = new URL(finalUrl).origin, path = new URL(finalUrl).pathname;
+  const { origin, pathname, search } = new URL(finalUrl);
   try {
-    const r = await fetch(`${origin}/robots.txt`, { headers: { "user-agent": UA } });
+    const r = await get(`${origin}/robots.txt`);
     const txt = r.ok ? await r.text() : "";
     facts.robotsTxt = r.ok ? "present" : `HTTP ${r.status}`;
-    const groups = robotsRules(txt);
-    facts.crawlers = Object.fromEntries(CRAWLERS.map(c => [c, allowed(groups, c, path) ? "allowed" : "blocked"]));
-    if (facts.crawlers.Googlebot === "blocked") errors.push("robots.txt blocks Googlebot for this path");
-    for (const c of ["OAI-SearchBot", "Claude-SearchBot", "PerplexityBot", "Bingbot"]) if (facts.crawlers[c] === "blocked") warnings.push(`robots.txt blocks ${c}: excluded from that engine's answers`);
-    const sitemaps = [...txt.matchAll(/^\s*sitemap:\s*(\S+)/gim)].map(x => x[1]);
-    const sm = sitemaps[0] ?? `${origin}/sitemap.xml`;
-    const s = await fetch(sm, { headers: { "user-agent": UA } });
-    let body = s.ok ? await s.text() : "";
-    const listed = text => text.includes(`<loc>${finalUrl}</loc>`) || text.includes(`<loc>${finalUrl.replace(/\/$/, "")}</loc>`) || text.includes(finalUrl);
-    if (!s.ok) { facts.sitemap = `none at ${sm} (HTTP ${s.status})`; warnings.push("no sitemap found"); }
-    else if (/<sitemapindex/i.test(body)) {
-      // Follow up to 10 child sitemaps before deciding the URL is missing.
-      const children = [...body.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map(m => m[1]);
-      let found = false, read = 0, locs = 0;
-      for (const child of children.slice(0, 10)) {
-        try { const r = await fetch(child, { headers: { "user-agent": UA } }); if (!r.ok) continue;
-          const t = await r.text(); read++; locs += (t.match(/<loc>/g) ?? []).length; if (listed(t)) { found = true; break; } } catch { /* try the next child */ }
-      }
-      facts.sitemap = `${sm} (index of ${children.length}; read ${read}, ${locs} locs)`;
-      if (!found) warnings.push(children.length > 10 ? "URL not found in the first 10 child sitemaps (could not confirm)" : "URL not found in the sitemap declared in robots.txt (it may live in a section sitemap; check before adding it)");
-    } else {
-      facts.sitemap = `${sm} (${(body.match(/<loc>/g) ?? []).length} locs)`;
-      if (!listed(body)) warnings.push("URL not found in the sitemap declared in robots.txt");
+    // No file means no rules, but a server error means "stay out" until it recovers (RFC 9309, 2.3.1.4).
+    const down = r.status >= 500 || r.status === 429;
+    const groups = down ? [{ agents: ["*"], rules: [{ allow: false, path: "/" }] }] : robotsRules(txt);
+    facts.crawlers = Object.fromEntries(CRAWLERS.map(c => [c, allowed(groups, c, pathname + search) ? "allowed" : "blocked"]));
+    if (down) errors.push(`robots.txt returns HTTP ${r.status}: crawlers treat the whole site as disallowed until it answers`);
+    else if (facts.crawlers.Googlebot === "blocked") errors.push("robots.txt blocks Googlebot for this path");
+    if (!down) for (const c of ["OAI-SearchBot", "Claude-SearchBot", "PerplexityBot", "Bingbot"]) if (facts.crawlers[c] === "blocked") warnings.push(`robots.txt blocks ${c}: excluded from that engine's answers`);
+    const declared = [...txt.matchAll(/^\s*sitemap:\s*(\S+)/gim)].map(x => x[1]);
+    const map = await findInSitemaps(declared.length ? declared : [`${origin}/sitemap.xml`], finalUrl);
+    facts.sitemap = map.read.length ? `${map.read[0]}${map.read.length > 1 ? ` and ${map.read.length - 1} more` : ""} (${map.locs} URLs)` : `none: ${map.failed.join(", ")}`;
+    if (!map.read.length) warnings.push("no sitemap found");
+    else {
+      if (map.failed.length) warnings.push(`sitemap could not be read: ${map.failed.join(", ")}`);
+      if (!map.found) warnings.push(map.unread ? `URL not found in the first ${MAX_SITEMAPS} sitemap files (${map.unread} not read)` : `URL not found in ${declared.length ? "the sitemaps robots.txt declares" : "/sitemap.xml"}`);
     }
-  } catch (e) { warnings.push(`robots/sitemap check failed: ${e.message}`); }
+  } catch (e) { warnings.push(`robots/sitemap check failed: ${why(e)}`); }
   return { url, errors, warnings, facts };
 }
 
@@ -187,7 +249,7 @@ let failed = false;
 const results = [];
 for (const url of urls) {
   try { const r = await audit(url); results.push(r); if (r.errors.length) failed = true; }
-  catch (e) { results.push({ url, errors: [`could not audit: ${e.message}`], warnings: [], facts: {} }); failed = true; }
+  catch (e) { results.push({ url, errors: [`could not audit: ${why(e)}`], warnings: [], facts: {} }); failed = true; }
 }
 if (json) process.stdout.write(JSON.stringify(results, null, 2) + "\n");
 else for (const r of results) {
