@@ -51,6 +51,7 @@ Device emulation still has a mouse, so it will not show a stuck hover, a rubber-
 
 | Line | Means |
 | --- | --- |
+| `laid out 980px wide on a 390px phone` | The page has no viewport tag, so a phone shrinks the desktop layout to fit. Add `<meta name="viewport" content="width=device-width, initial-scale=1">` and capture again before reading anything else. |
 | `input under 16px` | A text field, textarea or select computes below 16px, so iOS Safari will zoom on focus and stay zoomed. A smaller size is allowed only inside `@media (pointer: fine)`. |
 | `viewport disables zoom` | `user-scalable=no` or `maximum-scale=1`. Fix the input size. Leave pinch zoom on. |
 | `hover not gated` | A `:hover` rule whose media query does not contain `(hover: hover)` or `(any-hover: hover)`. Width breakpoints do not count. Tailwind v4's `hover:` variant is already gated; v3 is not unless `future.hoverOnlyWhenSupported` is set. |

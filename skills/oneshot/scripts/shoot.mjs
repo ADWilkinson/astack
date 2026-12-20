@@ -3,11 +3,9 @@
 // light and dark, reduced motion, optionally a filmstrip of an animation.
 // Dependency-free: drives a local Chrome/Chromium over the DevTools Protocol.
 // Requires Node 22+ (global WebSocket).
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { launch, pageUrl, sleep } from "./chrome.mjs";
 
 const HELP = `shoot: capture rendered evidence of a page
 
@@ -43,144 +41,58 @@ automatically when CI is set or when running as root.
 
 Also reports, per capture: horizontal overflow, elements wider than the
 viewport, stranded words in wrapped text, tap targets under 44px and
-selectable control text (widths < 768), text under 12px, inputs under 16px,
-a viewport that disables zoom, :hover rules outside @media (hover: hover),
-unnamed interactive controls in Chrome’s main-frame accessibility tree,
-a missing tap-highlight reset when the page has controls, console errors
-and failed requests. Set CHROME_PATH to override browser discovery. The
-temporary browser profile is deleted afterwards. Exits 1 if a page fails
-to load, returns an HTTP error, or --shift finds a moved region or a
-document scroll height change of more than 1px. Exits 2 when --shift could
-not compare a marked region and the scroll height did not change. A bare
-host:port (localhost:3000) is treated as http://.
+selectable control text (widths < 768), a page laid out wider than the phone,
+text under 12px, inputs under 16px, a viewport that disables zoom, :hover
+rules outside @media (hover: hover), unnamed interactive controls in Chrome’s
+main-frame accessibility tree, a missing tap-highlight reset when the page has
+controls, console errors and failed requests.
+
+Set CHROME_PATH to override browser discovery. The temporary browser profile
+is deleted afterwards. A bare host:port (localhost:3000) is treated as http://.
+
+Exits 1 on a bad argument, when a page returns an HTTP error or does not load
+within 20s, when --click matches nothing, or when --shift finds a moved region
+or a document scroll height change of more than 1px. Exits 2 when --shift could
+not compare a marked region and the scroll height did not change.
 The layout-shift entries on the performance timeline are not read. Headless
 Chrome can report none of them for a jump that has already painted, so a
 score of 0 would pass a page that moved. The two-page box compare is the check.
 `;
-
-function resolveTarget(value) {
-  if (/^[a-z]+:\/\//i.test(value)) return value;
-  return !existsSync(value) && /^(?:localhost|[\w-]+(?:\.[\w-]+)+|\d+\.\d+\.\d+\.\d+)(?::\d+)?(?:\/|$)|^[\w.-]+:\d+/.test(value)
-    ? `http://${value}` : pathToFileURL(resolve(value)).href;
-}
 
 function parse(argv) {
   const o = { target: "", shift: "", out: "shots", widths: [390, 1440], height: 0, themes: ["light", "dark"],
     motion: "reduce", full: false, wait: 600, frames: 0, every: 100, click: "", scale: 2, shotSuffix: "", json: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], v = () => { const x = argv[++i]; if (x === undefined) throw new Error(`${a} needs a value`); return x; };
+    const number = (least, kind = "a number") => {
+      const x = v(), n = x.trim() ? Number(x) : NaN;
+      if (!(n >= least && n < Infinity) || (kind !== "a number" && !Number.isInteger(n))) throw new Error(`${a} takes ${kind} from ${least}, not "${x}"`);
+      return n;
+    };
     if (a === "--help" || a === "-h") { process.stdout.write(HELP); process.exit(0); }
     else if (a === "--out") o.out = v();
-    else if (a === "--widths") o.widths = v().split(",").map(Number).filter(Boolean);
-    else if (a === "--height") o.height = Number(v());
-    else if (a === "--themes") o.themes = v().split(",").filter(t => t === "light" || t === "dark");
-    else if (a === "--motion") o.motion = v();
+    else if (a === "--widths") { o.widths = v().split(",").map(Number); if (o.widths.some(w => !Number.isInteger(w) || w < 1)) throw new Error("--widths takes whole CSS pixel widths, such as 390,1440"); }
+    else if (a === "--height") o.height = number(1, "a whole number");
+    else if (a === "--themes") { o.themes = v().split(","); if (o.themes.some(t => t !== "light" && t !== "dark")) throw new Error("--themes takes light, dark or light,dark"); }
+    else if (a === "--motion") { o.motion = v(); if (o.motion !== "reduce" && o.motion !== "no-preference") throw new Error("--motion is reduce or no-preference"); }
     else if (a === "--full") o.full = true;
-    else if (a === "--wait") o.wait = Number(v());
-    else if (a === "--frames") o.frames = Number(v());
-    else if (a === "--every") o.every = Number(v());
+    else if (a === "--wait") o.wait = number(0);
+    else if (a === "--frames") o.frames = number(1, "a whole number");
+    else if (a === "--every") o.every = number(1);
     else if (a === "--click") o.click = v();
-    else if (a === "--scale") o.scale = Number(v());
+    else if (a === "--scale") o.scale = number(0.1);
     else if (a === "--shift") o.shift = v();
     else if (a === "--json") o.json = true;
-    else if (a.startsWith("--")) throw new Error(`Unknown option ${a}`);
+    else if (a.startsWith("-")) throw new Error(`Unknown option ${a}`);
+    else if (o.target) throw new Error(`Give one page per run; "${a}" is a second one`);
     else o.target = a;
   }
   if (!o.target) { process.stdout.write(HELP); process.exit(1); }
-  o.target = resolveTarget(o.target);
-  if (o.shift) o.shift = resolveTarget(o.shift);
+  o.target = pageUrl(o.target);
+  if (o.shift) o.shift = pageUrl(o.shift);
   if (o.frames) o.motion = "no-preference";
   return o;
 }
-
-function findChrome() {
-  const env = process.env.CHROME_PATH;
-  if (env && existsSync(env)) return env;
-  const candidates = [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    "/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary",
-    "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser",
-    "/opt/pw-browsers/chromium",
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  ];
-  for (const c of candidates) if (existsSync(c)) return c;
-  throw new Error("No Chrome/Chromium found. Set CHROME_PATH to a Chromium-based browser binary.");
-}
-
-// Headless Chrome occasionally dies during startup on busy CI runners; one retry
-// with a fresh profile clears it without hiding a real failure.
-async function launch() {
-  try { return await launchOnce(); }
-  catch (e) { await sleep(1000); try { return await launchOnce(); } catch { throw e; } }
-}
-
-// Best effort: a leftover temp profile must never fail the check itself.
-function removeProfile(profile) {
-  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
-  catch (e) { process.stderr.write(`warning: could not remove ${profile}: ${e.code ?? e.message}\n`); }
-}
-
-async function launchOnce() {
-  const profile = mkdtempSync(join(tmpdir(), "shoot-profile-"));
-  const proc = spawn(findChrome(), [
-    // Without the mock keychain, macOS opens a "Keychain Not Found" dialog when HOME has no login keychain.
-    "--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
-    "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--mute-audio",
-    "--disable-extensions", "--disable-background-networking",
-    // CI runners and containers often forbid the namespaces Chrome's sandbox needs.
-    ...(process.env.CI || process.getuid?.() === 0 ? ["--no-sandbox"] : []),
-    ...(process.env.SHOOT_CHROME_FLAGS ? process.env.SHOOT_CHROME_FLAGS.split(/\s+/) : []),
-    "about:blank",
-  ], { stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });
-  let stderr = "";
-  proc.stderr.on("data", d => { stderr = (stderr + d).slice(-2000); });
-  const port = await new Promise((ok, fail) => {
-    const timer = setTimeout(() => { clearInterval(poll);
-      try { process.kill(process.platform === "win32" ? proc.pid : -proc.pid, "SIGKILL"); } catch { /* already exited */ }
-      fail(new Error("Chrome did not expose a DevTools port")); }, 15000);
-    const poll = setInterval(() => {
-      const file = join(profile, "DevToolsActivePort");
-      if (existsSync(file)) {
-        const [p] = readFileSync(file, "utf8").split("\n");
-        if (p) { clearInterval(poll); clearTimeout(timer); ok(Number(p)); }
-      }
-    }, 50);
-    proc.on("exit", code => { clearInterval(poll); clearTimeout(timer);
-      removeProfile(profile);
-      fail(new Error(`Chrome exited (${code})${stderr.trim() ? `: ${stderr.trim().split("\n").slice(-3).join(" | ")}` : ""}`)); });
-  });
-  const exited = new Promise(r => proc.once("exit", r));
-  const close = async () => {
-    // Chrome's helpers (crashpad, zygote) outlive the main process and keep writing the profile.
-    try { process.kill(process.platform === "win32" ? proc.pid : -proc.pid, "SIGKILL"); } catch { /* already exited */ }
-    await Promise.race([exited, sleep(3000)]);
-    removeProfile(profile);
-  };
-  return { port, close };
-}
-
-async function connect(port) {
-  const res = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" });
-  const { webSocketDebuggerUrl } = await res.json();
-  const ws = new WebSocket(webSocketDebuggerUrl);
-  await new Promise((ok, fail) => { ws.onopen = ok; ws.onerror = fail; });
-  let id = 0;
-  const pending = new Map(), listeners = [];
-  ws.onmessage = e => {
-    const msg = JSON.parse(e.data);
-    if (msg.id && pending.has(msg.id)) {
-      const { ok, fail } = pending.get(msg.id); pending.delete(msg.id);
-      msg.error ? fail(new Error(msg.error.message)) : ok(msg.result);
-    } else if (msg.method) for (const l of listeners) l(msg);
-  };
-  const send = (method, params = {}) => new Promise((ok, fail) => {
-    const n = ++id; pending.set(n, { ok, fail }); ws.send(JSON.stringify({ id: n, method, params }));
-  });
-  return { send, on: fn => listeners.push(fn), close: () => ws.close() };
-}
-
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Chrome resolves native labels, aria-labelledby and shadow DOM naming.
 const namedControlRoles = new Set([
@@ -215,38 +127,25 @@ async function readControlNames(cdp) {
 }
 
 async function capture(cdp, o, width, theme) {
-  const height = o.height || (width < 768 ? 844 : 900);
-  const issues = { consoleErrors: [], failedRequests: [], loadError: null };
-  cdp.on(m => {
-    if (m.method === "Runtime.exceptionThrown") issues.consoleErrors.push(m.params.exceptionDetails?.exception?.description?.split("\n")[0] ?? "exception");
-    if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error")
-      issues.consoleErrors.push(m.params.args.map(a => a.value ?? a.description ?? "").join(" ").slice(0, 200));
-    if (m.method === "Network.loadingFailed" && !m.params.canceled) issues.failedRequests.push(m.params.errorText);
-    if (m.method === "Network.responseReceived" && m.params.response.status >= 400) {
-      issues.failedRequests.push(`${m.params.response.status} ${m.params.response.url}`);
-      if (m.params.type === "Document" && !issues.loadError) issues.loadError = `page returned HTTP ${m.params.response.status}`;
-    }
-  });
-  await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: o.scale, mobile: width < 768 });
-  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: width < 768 });
+  const phone = width < 768, height = o.height || (phone ? 844 : 900);
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: o.scale, mobile: phone });
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: phone });
   await cdp.send("Emulation.setEmulatedMedia", { features: [
     { name: "prefers-color-scheme", value: theme },
     { name: "prefers-reduced-motion", value: o.motion },
   ] });
-  const loaded = new Promise(r => cdp.on(m => { if (m.method === "Page.loadEventFired") r(); }));
-  const nav = await cdp.send("Page.navigate", { url: o.target });
-  if (nav.errorText) issues.loadError = `navigation failed: ${nav.errorText}`;
-  await Promise.race([loaded, sleep(20000)]);
+  const { late, status } = await cdp.open(o.target);
+  let loadError = status >= 400 ? `page returned HTTP ${status}` : late ? "page did not finish loading within 20s" : null;
   // A load filmstrip starts at the load event; anything else waits for fonts and settle time.
   const filmFromLoad = o.frames && !o.click;
   if (!filmFromLoad) {
-    await cdp.send("Runtime.evaluate", { expression: "document.fonts ? document.fonts.ready.then(() => true) : true", awaitPromise: true });
+    if (!late) await cdp.fontsReady();
     await sleep(o.wait);
   }
   let t0 = Date.now();
   if (o.click) {
-    const r = await cdp.send("Runtime.evaluate", { expression: `(() => { const el = document.querySelector(${JSON.stringify(o.click)}); if (!el) return false; el.click(); return true; })()`, returnByValue: true });
-    if (!r.result.value) issues.consoleErrors.push(`--click selector not found: ${o.click}`);
+    const clicked = await cdp.evaluate(`(() => { const el = document.querySelector(${JSON.stringify(o.click)}); if (!el) return false; el.click(); return true; })()`);
+    if (!clicked) loadError ??= `--click matched nothing: ${o.click}`;
     t0 = Date.now();
     if (!o.frames) await sleep(o.wait);
   }
@@ -258,13 +157,13 @@ async function capture(cdp, o, width, theme) {
       const due = t0 + f * o.every;
       if (Date.now() < due) await sleep(due - Date.now());
       frameTimes.push(Date.now() - t0);
-      const shot = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 85, optimizeForSpeed: true });
+      const shot = await cdp.screenshot({ format: "jpeg", quality: 85, optimizeForSpeed: true });
       const file = join(o.out, `${base}-frame${String(f).padStart(2, "0")}-${frameTimes[f]}ms.jpg`);
-      writeFileSync(file, Buffer.from(shot.data, "base64")); files.push(file);
+      writeFileSync(file, shot); files.push(file);
     }
   }
-  const layout = await cdp.send("Runtime.evaluate", { returnByValue: true, expression: `(() => {
-    const vw = document.documentElement.clientWidth;
+  const l = await cdp.evaluate(`(() => {
+    const vw = document.documentElement.clientWidth, phone = ${phone};
     const wide = [];
     // Content inside a scroller or clipping box is allowed past the viewport.
     // So is anything inside a fixed or transformed layer (drawers, carousels), or hidden.
@@ -318,7 +217,7 @@ async function capture(cdp, o, width, theme) {
     }
     // Tap targets under 44px on touch layouts, and body text under 12px anywhere.
     const smallTargets = [], tinyText = [];
-    if (vw < 768) for (const el of document.querySelectorAll("a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=tab]")) {
+    if (phone) for (const el of document.querySelectorAll("a[href],button,input:not([type=hidden]),select,textarea,[role=button],[role=tab]")) {
       if (!visible(el)) continue;
       const r = el.getBoundingClientRect();
       if (r.right <= 0 || r.bottom <= 0 || r.left >= vw) continue;
@@ -349,7 +248,7 @@ async function capture(cdp, o, width, theme) {
         else if (rule.type === 3 && rule.styleSheet) { try { visitRules(rule.styleSheet.cssRules, media); } catch (e) { /* unreadable import */ } }
         else {
           if (rule.type === 1 && rule.selectorText) {
-            if (/:hover\\b/.test(rule.selectorText) && !/\\(\\s*(?:any-)?hover\\s*:\\s*hover\\s*\\)/.test(media) && !/hover\\s*:\\s*none/.test(media)) {
+            if (/:hover\\b/.test(rule.selectorText) && !/\\(\\s*(?:any-)?hover\\s*(?::\\s*hover\\s*)?\\)/.test(media) && !/hover\\s*:\\s*none/.test(media)) {
               ungatedHoverCount++;
               if (ungatedHovers.length < 8) ungatedHovers.push(rule.selectorText.slice(0, 100));
             }
@@ -370,7 +269,7 @@ async function capture(cdp, o, width, theme) {
     if (inlineTap && /transparent/i.test(inlineTap)) tapHighlightDisabled = true;
     const hasControls = !!document.querySelector("a[href], button, [role=button], input, select, textarea");
     const selectableControls = [];
-    if (vw < 768) for (const el of document.querySelectorAll("button, [role=button]")) {
+    if (phone) for (const el of document.querySelectorAll("button, [role=button]")) {
       if (!visible(el) || !(el.innerText || "").trim()) continue;
       const cs = getComputedStyle(el);
       if ((cs.userSelect || cs.webkitUserSelect) !== "none") { selectableControls.push(label(el)); if (selectableControls.length >= 8) break; }
@@ -383,26 +282,25 @@ async function capture(cdp, o, width, theme) {
       seenKeys.add(key);
       const box = el.getBoundingClientRect();
       regions.push({ key, top: Math.round(box.top), left: Math.round(box.left), width: Math.round(box.width), height: Math.round(box.height) });
-      if (regions.length >= 80) break;
     }
     return { scrollWidth: document.documentElement.scrollWidth, viewport: vw, overflowing: wide.map(w => w.text), stranded, smallTargets, tinyText,
       height: document.documentElement.scrollHeight, title: document.title,
       inputsUnder16, zoomLocked, ungatedHovers, ungatedHoverCount, tapHighlightDisabled: hasControls ? tapHighlightDisabled : null,
       selectableControls, regions };
-  })()` });
+  })()`);
   if (!o.frames) {
-    const shot = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: o.full });
     const file = join(o.out, `${base}.png`);
-    writeFileSync(file, Buffer.from(shot.data, "base64")); files.push(file);
+    writeFileSync(file, await cdp.screenshot({ format: "png", captureBeyondViewport: o.full })); files.push(file);
   }
-  const l = layout.result.value;
   return { width, height, theme, motion: o.motion, files, ...(o.frames ? { frameTimesMs: frameTimes } : {}), title: l.title,
     scrollHeight: l.height, regions: l.regions,
     unnamedControls: await readControlNames(cdp),
     inputsUnder16: l.inputsUnder16, zoomLocked: l.zoomLocked, ungatedHovers: l.ungatedHovers, ungatedHoverCount: l.ungatedHoverCount,
     tapHighlightDisabled: l.tapHighlightDisabled, selectableControls: l.selectableControls,
+    phoneLayoutWidth: phone && l.viewport > width ? l.viewport : null,
     horizontalOverflow: l.scrollWidth > l.viewport ? `${l.scrollWidth - l.viewport}px` : null,
-    overflowingElements: l.overflowing, strandedWords: l.stranded, smallTapTargets: l.smallTargets, tinyText: l.tinyText, ...issues };
+    overflowingElements: l.overflowing, strandedWords: l.stranded, smallTapTargets: l.smallTargets, tinyText: l.tinyText,
+    consoleErrors: cdp.issues.console, failedRequests: cdp.issues.requests, loadError };
 }
 
 // Same id or data-region in both pages. A disappearing spinner is not a shift;
@@ -430,23 +328,24 @@ function compareShift(before, after) {
 
 async function main() {
   const o = parse(process.argv.slice(2));
+  const browser = await launch({ name: "shoot" });
   mkdirSync(o.out, { recursive: true });
-  const browser = await launch();
   const results = [];
   try {
     for (const width of o.widths) for (const theme of o.themes) {
-      const cdp = await connect(browser.port);
-      await cdp.send("Page.enable"); await cdp.send("Runtime.enable"); await cdp.send("Network.enable");
+      const cdp = await browser.page();
       const before = await capture(cdp, o, width, theme);
       cdp.close();
       if (o.shift) {
-        const settled = await connect(browser.port);
-        await settled.send("Page.enable"); await settled.send("Runtime.enable"); await settled.send("Network.enable");
+        const settled = await browser.page();
         const after = await capture(settled, { ...o, target: o.shift, shotSuffix: "-settled" }, width, theme);
         settled.close();
         before.shift = compareShift(before, after);
         if (after.loadError && !before.loadError) before.loadError = `settled page: ${after.loadError}`;
       }
+      // The comparison used every region; the report does not need hundreds of them.
+      before.regionCount = before.regions.length;
+      before.regions = before.regions.slice(0, 80);
       results.push(before);
     }
   } finally { await browser.close(); }
@@ -467,6 +366,7 @@ async function main() {
     process.stdout.write(`${r.width}px ${r.theme}: ${r.files.join(", ")}${flags.length ? "  !! " + flags.join("; ") : ""}\n`);
     for (const e of r.overflowingElements) process.stdout.write(`    wider than viewport: ${e}\n`);
     for (const e of r.strandedWords) process.stdout.write(`    stranded words: ${e}\n`);
+    if (r.phoneLayoutWidth) process.stdout.write(`    laid out ${r.phoneLayoutWidth}px wide on a ${r.width}px phone: needs <meta name="viewport" content="width=device-width, initial-scale=1">\n`);
     for (const e of r.smallTapTargets) process.stdout.write(`    tap target < 44px: ${e}\n`);
     const controls = r.unnamedControls;
     if (controls.count === null) process.stdout.write(`    control names unavailable: ${controls.error}\n`);

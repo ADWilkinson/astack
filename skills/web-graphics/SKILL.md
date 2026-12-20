@@ -54,7 +54,7 @@ node <skill-dir>/scripts/shoot.mjs art/hero.svg --widths 400 --height 300 --them
 For anything with fixed sizes, brand tokens or supplied words (social cards, slides, hero art with text), render and gate every size in one go:
 
 ```sh
-node <skill-dir>/scripts/render-gate.mjs card/card.html --size 1200x630 --size 1080x1350 --design DESIGN.md --expect "Exact card headline" --out card
+node <skill-dir>/scripts/render-gate.mjs card/card.html --canvas --size 1200x630 --size 1080x1350 --design DESIGN.md --expect "Exact card headline" --out card
 ```
 
 Each size is a fresh load, so the layout recomposes instead of scaling. It fails on fallen-back fonts, changed copy, clipped or edge-cropped text and off-token colours. Exit 2 means it could not check.

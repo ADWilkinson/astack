@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+The scripts that drive a browser now share one helper, `chrome.mjs`, and an audit of all of them turned up checks that passed broken work, failed sound work or never ended.
+
+- On macOS, headless Chrome no longer opens "Keychain Not Found" dialogs when `HOME` has no login keychain.
+- `shoot` and `taste` end with an error when Chrome dies or a page does not finish loading within 20 seconds. They used to exit 0 with no output, or hang. Capturing one page takes about a second instead of twenty.
+- Stopping any browser script takes Chrome and its temporary profile with it.
+- `shoot` refuses arguments it cannot use, fails when `--click` matches nothing, compares every region with `--shift` rather than the first 80, and runs its phone checks on a page with no viewport tag, which it now reports.
+- `render-gate` finds text cut by a parent box, required copy that paints invisibly, and tokens written in `oklch()`. It opens `.svg` files. `--canvas` is new: use it for a card, slide or frame, so that text running past an edge fails.
+- `render-gate`, `shoot` and `pdf` no longer fail a page because an iframe in it returned 404, or because it has no favicon.
+- `taste` refuses an error page, and reports the face and colours that painted rather than the ones the stylesheet asked for.
+- `pdf` keeps the page images of other documents in the same folder, and judges text size and clipping by what prints.
+- `film` pads a short audio track instead of cutting the video to it.
+- `fi` refuses options it does not know and says why an icons file did not load.
+
 ## 0.16.7
 
 Corrected `context`'s source-trust rule so fetched material is treated as evidence, and code offered by a source is inspected rather than run. Prompted by Emil Kowalski's [ui-research security correction](https://github.com/emilkowalski/skills/commit/82d613b20ae1ef6e8c1951232d8f8edabf784f95).

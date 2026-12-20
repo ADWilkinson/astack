@@ -4,11 +4,11 @@
 // paused and seeked to each frame time, never recorded in real time.
 // Dependency-free: drives a local Chrome/Chromium over the DevTools Protocol
 // and encodes with ffmpeg. Requires Node 22+ (global WebSocket).
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { launch, pageUrl } from "./chrome.mjs";
 
 const HELP = `film: render an HTML composition to MP4 and gate the result
 
@@ -22,7 +22,7 @@ Options:
   --duration S         Length in seconds. Otherwise read from window.__film.duration,
                        <html data-duration="S">, or the end of the longest finite animation.
   --theme light|dark   Colour scheme to emulate (default: light)
-  --audio FILE         Mux this audio track (trimmed to the video)
+  --audio FILE         Mux this audio track (cut or padded to the video)
   --poster FILE        Also write a PNG of one frame (see --poster-at)
   --poster-at S        Time of the poster frame (default: 0)
   --crf N              x264 quality, lower is better (default: 18)
@@ -71,17 +71,15 @@ function parse(argv) {
     else if (a === "--crf") o.crf = Number(v());
     else if (a === "--keep-frames") o.keep = v();
     else if (a === "--json") o.json = true;
-    else if (a.startsWith("--")) throw new Unchecked(`Unknown option ${a}`);
+    else if (a.startsWith("-")) throw new Unchecked(`Unknown option ${a}`);
+    else if (o.target) throw new Unchecked(`Give one composition per run; "${a}" is a second one`);
     else o.target = a;
   }
   if (!o.target) throw new Unchecked("Give a composition file or URL. See --help.");
   if (o.width % 2 || o.height % 2) throw new Unchecked("--size needs even width and height for H.264");
   if (!(o.fps > 0 && o.fps <= 120)) throw new Unchecked("--fps must be between 1 and 120");
   if (!(o.duration >= 0) || !(o.posterAt >= 0)) throw new Unchecked("--duration and --poster-at must be positive numbers");
-  if (!/^[a-z]+:\/\//i.test(o.target)) {
-    if (!existsSync(o.target)) throw new Unchecked(`File not found: ${o.target}`);
-    o.target = pathToFileURL(resolve(o.target)).href;
-  }
+  o.target = pageUrl(o.target);
   return o;
 }
 
@@ -89,97 +87,6 @@ function need(bin) {
   const r = spawnSync(bin, ["-version"], { encoding: "utf8" });
   if (r.status !== 0) throw new Unchecked(`${bin} not found on PATH; install ffmpeg`);
 }
-
-function findChrome() {
-  const env = process.env.CHROME_PATH;
-  if (env && existsSync(env)) return env;
-  const candidates = [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser",
-    "/opt/pw-browsers/chromium",
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  ];
-  for (const c of candidates) if (existsSync(c)) return c;
-  throw new Unchecked("No Chrome/Chromium found. Set CHROME_PATH to a Chromium-based browser binary.");
-}
-
-async function launch() {
-  try { return await launchOnce(); }
-  catch (e) { await sleep(1000); try { return await launchOnce(); } catch { throw new Unchecked(e.message); } }
-}
-
-// Best effort: a leftover temp profile must never fail the check itself.
-function removeProfile(profile) {
-  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
-  catch (e) { process.stderr.write(`warning: could not remove ${profile}: ${e.code ?? e.message}\n`); }
-}
-
-async function launchOnce() {
-  const profile = mkdtempSync(join(tmpdir(), "film-profile-"));
-  const proc = spawn(findChrome(), [
-    // Without the mock keychain, macOS opens a "Keychain Not Found" dialog when HOME has no login keychain.
-    "--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
-    "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--mute-audio",
-    "--disable-extensions", "--disable-background-networking", "--font-render-hinting=none",
-    "--autoplay-policy=no-user-gesture-required",
-    ...(process.env.CI || process.getuid?.() === 0 ? ["--no-sandbox"] : []),
-    ...(process.env.SHOOT_CHROME_FLAGS ? process.env.SHOOT_CHROME_FLAGS.split(/\s+/) : []),
-    "about:blank",
-  ], { stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });
-  let stderr = "";
-  proc.stderr.on("data", d => { stderr = (stderr + d).slice(-2000); });
-  const port = await new Promise((ok, fail) => {
-    const timer = setTimeout(() => { clearInterval(poll);
-      try { process.kill(process.platform === "win32" ? proc.pid : -proc.pid, "SIGKILL"); } catch { /* already exited */ }
-      fail(new Error("Chrome did not expose a DevTools port")); }, 15000);
-    const poll = setInterval(() => {
-      const file = join(profile, "DevToolsActivePort");
-      if (existsSync(file)) {
-        const [p] = readFileSync(file, "utf8").split("\n");
-        if (p) { clearInterval(poll); clearTimeout(timer); ok(Number(p)); }
-      }
-    }, 50);
-    proc.on("exit", code => { clearInterval(poll); clearTimeout(timer);
-      removeProfile(profile);
-      fail(new Error(`Chrome exited (${code})${stderr.trim() ? `: ${stderr.trim().split("\n").slice(-3).join(" | ")}` : ""}`)); });
-  });
-  const exited = new Promise(r => proc.once("exit", r));
-  const close = async () => {
-    // Chrome's helpers (crashpad, zygote) outlive the main process and keep writing the profile.
-    try { process.kill(process.platform === "win32" ? proc.pid : -proc.pid, "SIGKILL"); } catch { /* already exited */ }
-    await Promise.race([exited, sleep(3000)]);
-    removeProfile(profile);
-  };
-  return { port, close };
-}
-
-async function connect(port) {
-  const res = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" });
-  const { webSocketDebuggerUrl } = await res.json();
-  const ws = new WebSocket(webSocketDebuggerUrl);
-  await new Promise((ok, fail) => { ws.onopen = ok; ws.onerror = fail; });
-  let id = 0;
-  const pending = new Map(), listeners = [];
-  ws.onmessage = e => {
-    const msg = JSON.parse(e.data);
-    if (msg.id && pending.has(msg.id)) {
-      const { ok, fail } = pending.get(msg.id); pending.delete(msg.id);
-      msg.error ? fail(new Error(msg.error.message)) : ok(msg.result);
-    } else if (msg.method) for (const l of listeners) l(msg);
-  };
-  // A crashed tab or a seek that never settles must end the run, not hang it.
-  ws.onclose = () => { for (const { fail } of pending.values()) fail(new Unchecked("browser connection closed")); pending.clear(); };
-  const send = (method, params = {}) => new Promise((ok, fail) => {
-    const n = ++id;
-    const timer = setTimeout(() => { pending.delete(n); fail(new Unchecked(`${method} timed out`)); }, 60000);
-    pending.set(n, { ok: v => { clearTimeout(timer); ok(v); }, fail: e => { clearTimeout(timer); fail(e); } });
-    ws.send(JSON.stringify({ id: n, method, params }));
-  });
-  return { send, on: fn => listeners.push(fn), close: () => ws.close() };
-}
-
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Installed in the page once: pause everything, then seek it on demand.
 const DRIVER = `(() => {
@@ -220,23 +127,16 @@ async function main() {
   let o;
   try { o = parse(process.argv.slice(2)); need("ffmpeg"); need("ffprobe"); }
   catch (e) { process.stderr.write(`film: ${e.message}\n`); process.exit(2); }
+  const browser = await launch({ name: "film", exitCode: 2, flags: ["--font-render-hinting=none", "--autoplay-policy=no-user-gesture-required"] });
   const frames = o.keep ? resolve(o.keep) : mkdtempSync(join(tmpdir(), "film-frames-"));
+  if (!o.keep) process.once("exit", () => rmSync(frames, { recursive: true, force: true }));
   mkdirSync(frames, { recursive: true });
   // ffmpeg reads the whole numbered sequence, so frames left by a longer earlier render would join this one.
   for (const f of readdirSync(frames)) if (/^f\d{5}\.png$/.test(f)) rmSync(join(frames, f));
-  const issues = { console: [], requests: [] };
-  const browser = await launch();
-  let meta, duration, count;
+  let meta, duration, count, issues;
   try {
-    const cdp = await connect(browser.port);
-    cdp.on(m => {
-      if (m.method === "Runtime.exceptionThrown") issues.console.push(m.params.exceptionDetails?.exception?.description?.split("\n")[0] ?? "exception");
-      if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error")
-        issues.console.push(m.params.args.map(a => a.value ?? a.description ?? "").join(" ").slice(0, 200));
-      if (m.method === "Network.loadingFailed" && !m.params.canceled) issues.requests.push(m.params.errorText);
-      if (m.method === "Network.responseReceived" && m.params.response.status >= 400) issues.requests.push(`${m.params.response.status} ${m.params.response.url}`);
-    });
-    await cdp.send("Page.enable"); await cdp.send("Runtime.enable"); await cdp.send("Network.enable");
+    const cdp = await browser.page();
+    issues = cdp.issues;
     await cdp.send("Emulation.setDeviceMetricsOverride", { width: o.width, height: o.height, deviceScaleFactor: 1, mobile: false });
     await cdp.send("Emulation.setEmulatedMedia", { features: [
       { name: "prefers-color-scheme", value: o.theme }, { name: "prefers-reduced-motion", value: "no-preference" }] });
@@ -248,42 +148,33 @@ async function main() {
       s.textContent = "*,*::before,*::after{animation-play-state:paused!important}";
       document.documentElement.prepend(s); obs.disconnect();
     }).observe(document, { childList: true });` });
-    const loaded = new Promise(r => cdp.on(m => { if (m.method === "Page.loadEventFired") r(); }));
-    const nav = await cdp.send("Page.navigate", { url: o.target });
-    if (nav.errorText) throw new Unchecked(`navigation failed: ${nav.errorText}`);
-    let timer;
-    const late = await Promise.race([loaded.then(() => false), new Promise(r => { timer = setTimeout(() => r(true), 20000); })]);
-    clearTimeout(timer);
+    const { late, status } = await cdp.open(o.target);
+    if (status >= 400) throw new Unchecked(`page returned HTTP ${status}`);
     if (late) throw new Unchecked("page did not finish loading within 20s");
-    await cdp.send("Runtime.evaluate", { expression: "document.fonts ? document.fonts.ready.then(() => true) : true", awaitPromise: true });
-    await cdp.send("Runtime.evaluate", { expression: "Promise.all([...document.images].map(i => i.decode().catch(() => {})))", awaitPromise: true });
-    meta = (await cdp.send("Runtime.evaluate", { expression: DRIVER, returnByValue: true })).result.value;
+    await cdp.fontsReady();
+    await cdp.evaluate("Promise.all([...document.images].map(i => i.decode().catch(() => {}))).then(() => true)");
+    meta = await cdp.evaluate(DRIVER);
     duration = o.duration || meta.declared || (meta.infinite ? 0 : meta.longest);
     if (!(duration > 0)) throw new Unchecked("No duration: pass --duration, set <html data-duration>, or expose window.__film.duration (infinite animations have no end)");
     count = Math.round(duration * o.fps);
-    for (let f = 0; f < count; f++) {
-      const t = f / o.fps;
-      const r = await cdp.send("Runtime.evaluate", { expression: `window.__filmSeek(${t})`, awaitPromise: true });
-      if (r.exceptionDetails) throw new Unchecked(`seek failed at ${t.toFixed(3)}s: ${r.exceptionDetails.exception?.description?.split("\n")[0] ?? "exception"}`);
-      const shot = await cdp.send("Page.captureScreenshot", { format: "png" });
-      writeFileSync(join(frames, `f${String(f).padStart(5, "0")}.png`), Buffer.from(shot.data, "base64"));
-    }
+    const frameFile = f => join(frames, `f${String(f).padStart(5, "0")}.png`);
+    const frameAt = async f => {
+      try { await cdp.evaluate(`window.__filmSeek(${f / o.fps})`); }
+      catch (e) { throw new Unchecked(`seek failed at ${(f / o.fps).toFixed(3)}s: ${e.message}`); }
+      return cdp.screenshot();
+    };
+    for (let f = 0; f < count; f++) writeFileSync(frameFile(f), await frameAt(f));
     // Seek back and compare: a frame that differs on a second visit is driven by the clock
     // (timers, requestAnimationFrame), so the next render will not match this one.
     for (const f of [0, Math.floor(count / 2)]) {
-      const r = await cdp.send("Runtime.evaluate", { expression: `window.__filmSeek(${f / o.fps})`, awaitPromise: true });
-      if (r.exceptionDetails) throw new Unchecked(`seek failed at ${(f / o.fps).toFixed(3)}s: ${r.exceptionDetails.exception?.description?.split("\n")[0] ?? "exception"}`);
-      const again = await cdp.send("Page.captureScreenshot", { format: "png" });
-      if (Buffer.from(again.data, "base64").compare(readFileSync(join(frames, `f${String(f).padStart(5, "0")}.png`))) !== 0) {
-        meta.drift = (f / o.fps).toFixed(2); break;
-      }
+      if (!(await frameAt(f)).equals(readFileSync(frameFile(f)))) { meta.drift = (f / o.fps).toFixed(2); break; }
     }
     cdp.close();
   } finally { await browser.close(); }
 
   mkdirSync(dirname(resolve(o.out)), { recursive: true });
   const enc = ffmpeg(["-y", "-framerate", String(o.fps), "-i", join(frames, "f%05d.png"),
-    ...(o.audio ? ["-i", o.audio, "-c:a", "aac", "-b:a", "192k", "-shortest"] : []),
+    ...(o.audio ? ["-i", o.audio, "-c:a", "aac", "-b:a", "192k", "-af", "apad", "-t", String(count / o.fps)] : []),
     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", String(o.crf), "-preset", "medium", "-movflags", "+faststart", o.out]);
   if (enc.code !== 0) throw new Unchecked(`ffmpeg failed: ${enc.err.trim().split("\n").slice(-3).join(" | ")}`);
   if (o.poster) {
@@ -291,7 +182,6 @@ async function main() {
     mkdirSync(dirname(resolve(o.poster)), { recursive: true });
     copyFileSync(join(frames, `f${String(index).padStart(5, "0")}.png`), o.poster);
   }
-  if (!o.keep) rmSync(frames, { recursive: true, force: true });
 
   const findings = [], warnings = [];
   const p = probe(o.out);

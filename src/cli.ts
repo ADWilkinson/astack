@@ -441,7 +441,7 @@ function onPath(name: string): string | null {
   return null;
 }
 function doctor(options: Options, release: Release, sources: Source[], runtime: Runtime): Result {
-  // Match the browser paths in shared/scripts/shoot.mjs.
+  // Match the browser paths in shared/scripts/chrome.mjs.
   const chrome = [
     process.env.CHROME_PATH,
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",

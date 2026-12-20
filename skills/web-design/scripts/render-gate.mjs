@@ -5,11 +5,9 @@
 // faces outside the brand tokens.
 // Dependency-free: drives a local Chrome/Chromium over the DevTools Protocol.
 // Requires Node 22+ (global WebSocket).
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, extname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, extname, join } from "node:path";
+import { launch, pageUrl, rgba, sleep } from "./chrome.mjs";
 
 const HELP = `render-gate: render at each size and gate fonts, copy, clipping and brand tokens
 
@@ -19,6 +17,10 @@ Usage:
 Options:
   --size WxH           Render size in CSS px; repeat for several (default: 1440x900).
                        Each size is a fresh load, so the layout recomposes.
+  --canvas             The render is a card, slide or frame, not a page: text
+                       past any edge fails, and a size under 768 wide is not
+                       laid out as a phone. Assumed for an .svg file. Without
+                       it, a render taller than its size is a page that scrolls.
   --theme light|dark   Colour scheme to emulate (default: light)
   --scale N            Device scale factor of the PNGs (default: 1)
   --out DIR            Where the PNGs go (default: ./renders)
@@ -35,9 +37,10 @@ Options:
 Checks, per size:
   fonts    a face that fell back to another font, a webfont that failed to
            load, a --fonts family that never painted, a face not in --design
-  copy     an --expect line missing from the rendered text
-  clip     text cut off by its box, or cropped by the canvas edge when the
-           render does not scroll (cards, slides, frames)
+  copy     an --expect line missing from the rendered text, or in the page but
+           painted invisibly (opacity 0, clipped away)
+  clip     text cut off by a box around it, or cropped by the canvas edge when
+           the render does not scroll (cards, slides, frames, an SVG file)
   colour   a painted text, background, border, fill, stroke or gradient colour
            more than --tolerance away from every --design token
   page     console errors, uncaught exceptions, failed requests
@@ -54,7 +57,7 @@ class Unchecked extends Error {}
 
 function parse(argv) {
   const o = { target: "", sizes: [], theme: "light", scale: 1, out: "renders", name: "", design: "", fonts: [], expect: [],
-    tolerance: 12, wait: 300, json: false };
+    tolerance: 12, wait: 300, canvas: false, json: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], v = () => { const x = argv[++i]; if (x === undefined) throw new Unchecked(`${a} needs a value`); return x; };
     if (a === "--help" || a === "-h") { process.stdout.write(HELP); process.exit(0); }
@@ -77,19 +80,18 @@ function parse(argv) {
     }
     else if (a === "--tolerance") o.tolerance = Number(v());
     else if (a === "--wait") o.wait = Number(v());
+    else if (a === "--canvas") o.canvas = true;
     else if (a === "--json") o.json = true;
-    else if (a.startsWith("--")) throw new Unchecked(`Unknown option ${a}`);
+    else if (a.startsWith("-")) throw new Unchecked(`Unknown option ${a}`);
+    else if (o.target) throw new Unchecked(`Give one target per run; "${a}" is a second one`);
     else o.target = a;
   }
   if (!o.target) throw new Unchecked("Give a URL or file to render. See --help.");
   if (!o.sizes.length) o.sizes.push({ width: 1440, height: 900 });
-  if (!(o.scale > 0) || !(o.tolerance >= 0)) throw new Unchecked("--scale and --tolerance must be positive numbers");
+  if (!(o.scale > 0) || !(o.tolerance >= 0) || !(o.wait >= 0)) throw new Unchecked("--scale, --tolerance and --wait must be positive numbers");
   if (!o.name) o.name = basename(o.target.replace(/[?#].*$/, "")).replace(extname(o.target.replace(/[?#].*$/, "")), "") || "render";
-  if (!/^[a-z]+:\/\//i.test(o.target)) {
-    if (existsSync(o.target)) o.target = pathToFileURL(resolve(o.target)).href;
-    else if (!/\.(html?|svg|xhtml)$/i.test(o.target) && /^(?:localhost|[\w-]+(?:\.[\w-]+)+|\d+\.\d+\.\d+\.\d+)(?::\d+)?(?:\/|$)|^[\w.-]+:\d+/.test(o.target)) o.target = `http://${o.target}`;
-    else throw new Unchecked(`File not found: ${o.target}`);
-  }
+  o.target = pageUrl(o.target);
+  o.canvas ||= /\.svg(?:[?#]|$)/i.test(o.target);
   return o;
 }
 
@@ -99,17 +101,13 @@ const sameFamily = (a, b) => { const x = norm(a), y = norm(b); return !!x && x =
 // PostScript names carry a style suffix ("Fraunces-SemiBold"); the family is its prefix.
 const samePostScript = (ps, family) => { const x = norm(ps.split("-")[0]), y = norm(family); return !!x && x === y; };
 
-// Brand tokens: hex colours anywhere in the token source, and the lead face of each typography entry.
+// Brand tokens: the colours written in the token source, and the lead face of each typography entry.
 function readDesign(file) {
   if (!existsSync(file)) throw new Unchecked(`--design not found: ${file}`);
   const raw = readFileSync(file, "utf8");
   const fm = /^---\n([\s\S]*?)\n---/.exec(raw);
   const source = extname(file).toLowerCase() === ".md" ? (fm ? fm[1] : "") : raw;
-  const hex = [...new Set([...source.matchAll(/#([0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/gi)].map(m => m[1].toLowerCase()))];
-  const colors = hex.map(h => {
-    const x = h.length <= 4 ? [...h].map(c => c + c).join("") : h;
-    return { hex: `#${h}`, rgb: [0, 2, 4].map(i => parseInt(x.slice(i, i + 2), 16)) };
-  });
+  const colors = [...new Set([...source.matchAll(/#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\([^()]*\)/gi)].map(m => m[0].toLowerCase()))];
   const fonts = new Set();
   const typo = /(?:^|\n)typography:\s*\n((?:[ \t]+.*\n?)*)/.exec(source);
   if (typo) for (const m of typo[1].matchAll(/^[ \t]+[\w-]+:\s*["']([^"'\n]+)["']/gm)) { const f = lead(m[1]); if (f && !GENERIC.has(f.toLowerCase())) fonts.add(f); }
@@ -119,117 +117,60 @@ function readDesign(file) {
   return { colors, fonts: [...fonts] };
 }
 
-function findChrome() {
-  const env = process.env.CHROME_PATH;
-  if (env && existsSync(env)) return env;
-  const candidates = [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser",
-    "/opt/pw-browsers/chromium",
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  ];
-  for (const c of candidates) if (existsSync(c)) return c;
-  throw new Unchecked("No Chrome/Chromium found. Set CHROME_PATH to a Chromium-based browser binary.");
-}
-
-async function launch() {
-  try { return await launchOnce(); }
-  catch (e) { await sleep(1000); try { return await launchOnce(); } catch { throw new Unchecked(e.message); } }
-}
-
-// Best effort: a leftover temp profile must never fail the check itself.
-function removeProfile(profile) {
-  try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
-  catch (e) { process.stderr.write(`warning: could not remove ${profile}: ${e.code ?? e.message}\n`); }
-}
-
-async function launchOnce() {
-  const profile = mkdtempSync(join(tmpdir(), "render-gate-profile-"));
-  const proc = spawn(findChrome(), [
-    // Without the mock keychain, macOS opens a "Keychain Not Found" dialog when HOME has no login keychain.
-    "--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
-    "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--mute-audio",
-    "--disable-extensions", "--disable-background-networking", "--font-render-hinting=none",
-    ...(process.env.CI || process.getuid?.() === 0 ? ["--no-sandbox"] : []),
-    ...(process.env.SHOOT_CHROME_FLAGS ? process.env.SHOOT_CHROME_FLAGS.split(/\s+/) : []),
-    "about:blank",
-  ], { stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });
-  let stderr = "";
-  proc.stderr.on("data", d => { stderr = (stderr + d).slice(-2000); });
-  const port = await new Promise((ok, fail) => {
-    const timer = setTimeout(() => { clearInterval(poll);
-      try { process.kill(process.platform === "win32" ? proc.pid : -proc.pid, "SIGKILL"); } catch { /* already exited */ }
-      fail(new Error("Chrome did not expose a DevTools port")); }, 15000);
-    const poll = setInterval(() => {
-      const file = join(profile, "DevToolsActivePort");
-      if (existsSync(file)) {
-        const [p] = readFileSync(file, "utf8").split("\n");
-        if (p) { clearInterval(poll); clearTimeout(timer); ok(Number(p)); }
-      }
-    }, 50);
-    proc.on("exit", code => { clearInterval(poll); clearTimeout(timer);
-      removeProfile(profile);
-      fail(new Error(`Chrome exited (${code})${stderr.trim() ? `: ${stderr.trim().split("\n").slice(-3).join(" | ")}` : ""}`)); });
-  });
-  const exited = new Promise(r => proc.once("exit", r));
-  const close = async () => {
-    // Chrome's helpers (crashpad, zygote) outlive the main process and keep writing the profile.
-    try { process.kill(process.platform === "win32" ? proc.pid : -proc.pid, "SIGKILL"); } catch { /* already exited */ }
-    await Promise.race([exited, sleep(3000)]);
-    removeProfile(profile);
-  };
-  return { port, close };
-}
-
-async function connect(port) {
-  const res = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" });
-  const { webSocketDebuggerUrl } = await res.json();
-  const ws = new WebSocket(webSocketDebuggerUrl);
-  await new Promise((ok, fail) => { ws.onopen = ok; ws.onerror = fail; });
-  let id = 0;
-  const pending = new Map(), listeners = [];
-  ws.onmessage = e => {
-    const msg = JSON.parse(e.data);
-    if (msg.id && pending.has(msg.id)) {
-      const { ok, fail } = pending.get(msg.id); pending.delete(msg.id);
-      msg.error ? fail(new Error(msg.error.message)) : ok(msg.result);
-    } else if (msg.method) for (const l of listeners) l(msg);
-  };
-  // A crashed tab or a promise that never settles must end the run, not hang it.
-  ws.onclose = () => { for (const { fail } of pending.values()) fail(new Unchecked("browser connection closed")); pending.clear(); };
-  const send = (method, params = {}) => new Promise((ok, fail) => {
-    const n = ++id;
-    const timer = setTimeout(() => { pending.delete(n); fail(new Unchecked(`${method} timed out`)); }, 60000);
-    pending.set(n, { ok: v => { clearTimeout(timer); ok(v); }, fail: e => { clearTimeout(timer); fail(e); } });
-    ws.send(JSON.stringify({ id: n, method, params }));
-  });
-  return { send, on: fn => listeners.push(fn), close: () => ws.close() };
-}
-
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-
 // Runs in the page: tags every visible element that paints its own text and
 // reports what the checks need, without changing layout.
-const INSPECT = `(() => {
-  const vw = innerWidth, vh = innerHeight;
-  const canvas = document.documentElement.scrollHeight <= vh + 1;
-  // Visually hidden text (sr-only: a 1px box with a clip) is for screen readers, not the render.
+const INSPECT = (card, tokens) => `(() => {
+  const vw = innerWidth, vh = innerHeight, svg = !document.body;
+  const canvas = ${card} || document.documentElement.scrollHeight <= vh + 1;
+  // Nothing inside these paints: see-through, clipped away, or a visually hidden
+  // box (sr-only: 1px with a clip), which is for screen readers and not the render.
+  const unpainted = new Map();
+  const hidden = el => {
+    if (!el) return false;
+    if (!unpainted.has(el)) {
+      const s = getComputedStyle(el), r = el.getBoundingClientRect();
+      unpainted.set(el, Number(s.opacity) < 0.01 || (s.clip && s.clip !== "auto") || /inset\\((?:50|100)%/.test(s.clipPath)
+        || (s.overflow !== "visible" && (r.width <= 1 || r.height <= 1)) || hidden(el.parentElement));
+    }
+    return unpainted.get(el);
+  };
   const visible = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el);
-    return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0
-      && !(s.clip && s.clip !== "auto") && !s.clipPath.includes("inset(50%)"); };
+    return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && s.display !== "none" && !hidden(el); };
   const name = el => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") +
     (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).slice(0, 2).join(".") : "");
   const text = [], clipped = [], truncated = [], cropped = [], paints = [];
-  // Read any CSS colour (rgb, oklch, lab, color-mix...) as the sRGB bytes it actually paints.
-  const px = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-  const rgba = v => { px.clearRect(0, 0, 1, 1); px.fillStyle = "rgba(0,0,0,0)"; px.fillStyle = v; px.fillRect(0, 0, 1, 1);
-    const d = px.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3]]; };
+  const rgba = ${rgba};
   const paint = (el, prop, value) => { if (!value || value === "none" || value.startsWith("url(") || value === "transparent") return;
     paints.push({ el: name(el), prop, value, rgba: rgba(value) }); };
   const COLOUR = /(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color|color-mix)\\((?:[^()]|\\([^()]*\\))*\\)|#[0-9a-f]{3,8}\\b/gi;
+  // A box cuts text when part of it shows and part does not. Text wholly outside a box is hidden, not cut, and a
+  // scroller only cuts a canvas, which nobody can scroll. Lines are compared, not glyph boxes: those overhang a tight line.
+  const cutBy = (el, s) => {
+    const trim = Number.parseFloat(s.lineHeight), lines = [];
+    for (const c of el.childNodes) if (c.nodeType === 3 && c.textContent.trim()) {
+      const range = document.createRange(); range.selectNodeContents(c);
+      for (const r of range.getClientRects()) {
+        const over = Math.max(0, (r.height - (trim || r.height)) / 2);
+        if (r.width > 0) lines.push({ left: r.left, right: r.right, top: r.top + over, bottom: r.bottom - over });
+      }
+    }
+    const cuts = mode => mode === "hidden" || mode === "clip" || (canvas && mode !== "visible");
+    let placed = "";
+    for (let up = el; up && up !== document.body && up !== document.documentElement; up = up.parentElement) {
+      const us = getComputedStyle(up);
+      // An absolute or fixed box ignores the overflow of every box it is not placed against.
+      if (placed && us.transform === "none" && (placed === "fixed" || us.position === "static")) continue;
+      placed = us.position === "absolute" || us.position === "fixed" ? us.position : "";
+      const x = cuts(us.overflowX), y = cuts(us.overflowY), b = up.getBoundingClientRect();
+      if (lines.every(l => (!x || (l.left >= b.left - 1 && l.right <= b.right + 1)) && (!y || (l.top >= b.top - 1 && l.bottom <= b.bottom + 1)))) continue;
+      if (lines.every(l => (x && (l.right <= b.left || l.left >= b.right)) || (y && (l.bottom <= b.top || l.top >= b.bottom)))) { unpainted.set(el, true); return null; }
+      // A line clamp or ellipsis is a deliberate truncation; it only fails when it cuts required copy.
+      return { up, deliberate: (us.webkitLineClamp !== "none" && us.webkitLineClamp !== "") || us.textOverflow === "ellipsis" };
+    }
+    return null;
+  };
   let n = 0;
-  for (const el of document.querySelectorAll("body, body *")) {
+  for (const el of document.querySelectorAll(svg ? "*" : "body, body *")) {
     if (!visible(el) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(el.tagName)) continue;
     const s = getComputedStyle(el);
     const own = [...el.childNodes].some(c => c.nodeType === 3 && c.textContent.trim());
@@ -237,17 +178,15 @@ const INSPECT = `(() => {
       el.setAttribute("data-render-gate", String(n++));
       const words = [...el.childNodes].filter(c => c.nodeType === 3).map(c => c.textContent).join(" ").trim().replace(/\\s+/g, " ").slice(0, 40);
       text.push({ id: n - 1, el: name(el), sample: words, family: s.fontFamily, letters: /[\\p{L}\\p{N}]/u.test(words) });
-      const hides = [s.overflowX, s.overflowY].some(v => v !== "visible");
-      const overflows = el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1;
-      // A line clamp or ellipsis is a deliberate truncation; it only fails when it cuts required copy.
-      const clamped = s.webkitLineClamp !== "none" && s.webkitLineClamp !== "" || s.textOverflow === "ellipsis";
-      if (hides && overflows) (clamped ? truncated : clipped).push({ where: name(el) + ' "' + words + '"', full: el.innerText.replace(/\\s+/g, " ") });
+      const cut = cutBy(el, s);
+      if (cut) (cut.deliberate ? truncated : clipped).push({ by: cut.up === el ? "its box" : name(cut.up), where: name(el) + ' "' + words + '"',
+        full: (cut.up.innerText ?? cut.up.textContent).replace(/\\s+/g, " ") });
       if (canvas) {
         const range = document.createRange(); range.selectNodeContents(el);
         for (const r of range.getClientRects()) if (r.width > 0 && (r.left < -0.5 || r.top < -0.5 || r.right > vw + 0.5 || r.bottom > vh + 0.5)) {
           cropped.push(name(el) + ' "' + words + '"'); break; }
       }
-      paint(el, "color", s.color);
+      if (!(el instanceof SVGElement)) paint(el, "color", s.color);
     }
     for (const prop of ["backgroundColor", "borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor", "outlineColor"]) {
       const side = prop.replace("Color", "Width");
@@ -256,48 +195,43 @@ const INSPECT = `(() => {
       paint(el, prop, s[prop]);
     }
     if (s.backgroundImage.includes("gradient")) for (const m of s.backgroundImage.matchAll(COLOUR)) paint(el, "gradient", m[0]);
-    if (el instanceof SVGElement && !(el instanceof SVGSVGElement)) for (const prop of ["fill", "stroke"]) paint(el, prop, s[prop]);
+    // Groups and definitions carry a fill without painting one, and a line has no inside to fill.
+    if (el instanceof SVGGeometryElement || el instanceof SVGTextContentElement)
+      for (const prop of ["fill", "stroke"]) if (!(prop === "fill" && el instanceof SVGLineElement)) paint(el, prop, s[prop]);
   }
   const faces = document.fonts ? [...document.fonts].map(f => ({ family: f.family.replace(/^["']|["']$/g, ""), status: f.status })) : [];
-  return { canvas, text, clipped: clipped.slice(0, 8), truncated, cropped: cropped.slice(0, 8), paints, faces,
-    rendered: document.body ? document.body.innerText : "" };
+  // The words in the page, then again without the ones that paint invisibly.
+  const copy = () => {
+    if (!svg) return document.body.innerText;
+    const found = [], walk = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_TEXT);
+    for (let t; (t = walk.nextNode());) if (t.parentElement.closest("text") && getComputedStyle(t.parentElement).visibility !== "hidden") found.push(t.textContent);
+    return found.join(" ");
+  };
+  const rendered = copy();
+  for (const el of document.querySelectorAll(svg ? "*" : "body *")) if (hidden(el)) {
+    el.style.setProperty("transition", "none", "important"); el.style.setProperty("visibility", "hidden", "important"); }
+  const tokens = ${JSON.stringify(tokens)}.filter(c => CSS.supports("color", c)).map(rgba);
+  return { canvas, svg, text, clipped: clipped.slice(0, 8), truncated, cropped: cropped.slice(0, 8), paints, faces, tokens, rendered, seen: copy(),
+    width: vw, height: document.documentElement.scrollHeight };
 })()`;
 
 async function renderOne(browser, o, design, size) {
-  const cdp = await connect(browser.port);
-  const issues = { console: [], requests: [], load: null };
-  cdp.on(m => {
-    if (m.method === "Runtime.exceptionThrown") issues.console.push(m.params.exceptionDetails?.exception?.description?.split("\n")[0] ?? "exception");
-    if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error")
-      issues.console.push(m.params.args.map(a => a.value ?? a.description ?? "").join(" ").slice(0, 200));
-    if (m.method === "Network.loadingFailed" && !m.params.canceled) issues.requests.push(`${m.params.errorText}`);
-    if (m.method === "Network.responseReceived" && m.params.response.status >= 400) {
-      issues.requests.push(`${m.params.response.status} ${m.params.response.url}`);
-      if (m.params.type === "Document" && !issues.load) issues.load = `page returned HTTP ${m.params.response.status}`;
-    }
-  });
+  const cdp = await browser.page(), { issues } = cdp;
   try {
-    await cdp.send("Page.enable"); await cdp.send("Runtime.enable"); await cdp.send("Network.enable");
     await cdp.send("DOM.enable"); await cdp.send("CSS.enable");
-    await cdp.send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: o.scale, mobile: size.width < 768 });
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: size.width, height: size.height, deviceScaleFactor: o.scale, mobile: size.width < 768 && !o.canvas });
     await cdp.send("Emulation.setEmulatedMedia", { features: [
       { name: "prefers-color-scheme", value: o.theme }, { name: "prefers-reduced-motion", value: "reduce" }] });
-    const loaded = new Promise(r => cdp.on(m => { if (m.method === "Page.loadEventFired") r(); }));
-    const nav = await cdp.send("Page.navigate", { url: o.target });
-    if (nav.errorText) throw new Unchecked(`navigation failed: ${nav.errorText}`);
-    let timer;
-    const late = await Promise.race([loaded.then(() => false), new Promise(r => { timer = setTimeout(() => r(true), 20000); })]);
-    clearTimeout(timer);
-    if (issues.load) throw new Unchecked(issues.load);
+    const { late, status } = await cdp.open(o.target);
+    if (status >= 400) throw new Unchecked(`page returned HTTP ${status}`);
     if (late) throw new Unchecked("page did not finish loading within 20s");
-    await cdp.send("Runtime.evaluate", { expression: "document.fonts ? document.fonts.ready.then(() => true) : true", awaitPromise: true });
+    await cdp.fontsReady();
     await sleep(o.wait);
 
     const file = join(o.out, `${o.name}-${size.width}x${size.height}${o.theme === "dark" ? "-dark" : ""}.png`);
-    const shot = await cdp.send("Page.captureScreenshot", { format: "png" });
-    writeFileSync(file, Buffer.from(shot.data, "base64"));
+    writeFileSync(file, await cdp.screenshot());
 
-    const page = (await cdp.send("Runtime.evaluate", { expression: INSPECT, returnByValue: true })).result.value;
+    const page = await cdp.evaluate(INSPECT(o.canvas, design?.colors ?? []));
     const findings = [];
     const add = (check, message) => findings.push({ check, message });
 
@@ -332,15 +266,17 @@ async function renderOne(browser, o, design, size) {
     for (const [want, where] of offBrand) add("fonts", `"${want}" is not a face in ${o.design}: ${where}`);
     for (const f of o.fonts) if (![...painted].some(p => sameFamily(p, f))) add("fonts", `"${f}" never painted (painted: ${[...painted].join(", ") || "nothing"})`);
 
-    // Copy: exact text, whitespace-insensitive.
-    const rendered = page.rendered.replace(/\s+/g, " ");
+    // Copy: exact text, whitespace-insensitive. An SVG places each line itself, with no space between them to compare.
+    const flat = text => text.replace(/\s+/g, page.svg ? "" : " ");
+    const rendered = flat(page.rendered), seen = flat(page.seen);
     for (const line of o.expect) {
-      const want = line.replace(/\s+/g, " ");
+      const want = flat(line);
       if (!rendered.includes(want)) add("copy", `missing or changed: "${line}"`);
-      else for (const t of page.truncated) if (t.full.includes(want)) add("clip", `required copy is truncated: ${t.where}`);
+      else if (!seen.includes(want)) add("copy", `in the page but not visible: "${line}"`);
+      else for (const t of page.truncated) if (flat(t.full).includes(want)) add("clip", `required copy is truncated: ${t.where}`);
     }
 
-    for (const c of page.clipped) add("clip", `text cut off by its box: ${c.where}`);
+    for (const c of page.clipped) add("clip", `text cut off by ${c.by}: ${c.where}`);
     for (const c of page.cropped) add("clip", `text cropped by the canvas edge: ${c}`);
 
     if (design?.colors.length) {
@@ -348,7 +284,7 @@ async function renderOne(browser, o, design, size) {
       for (const p of page.paints) {
         if (!p.rgba || p.rgba[3] === 0) continue;
         const rgb = p.rgba.slice(0, 3);
-        const near = Math.min(...design.colors.map(c => Math.hypot(c.rgb[0] - rgb[0], c.rgb[1] - rgb[1], c.rgb[2] - rgb[2])));
+        const near = Math.min(...page.tokens.map(c => Math.hypot(c[0] - rgb[0], c[1] - rgb[1], c[2] - rgb[2])));
         if (near > o.tolerance) {
           const key = `rgb(${rgb.join(", ")})`;
           if (!off.has(key)) off.set(key, `${p.prop} on ${p.el}`);
@@ -360,7 +296,9 @@ async function renderOne(browser, o, design, size) {
 
     for (const e of [...new Set(issues.console)].slice(0, 5)) add("page", `console: ${e}`);
     for (const e of [...new Set(issues.requests)].slice(0, 5)) add("page", `request failed: ${e}`);
-    return { size: `${size.width}x${size.height}`, file, canvas: page.canvas, painted: [...painted], findings };
+    const note = page.width > size.width ? `laid out ${page.width}px wide as a phone does without a viewport tag; add the tag, or pass --canvas for a card, slide or frame`
+      : page.canvas ? null : `${page.height}px tall, so checked as a page that scrolls; for a card, slide or frame pass --canvas`;
+    return { size: `${size.width}x${size.height}`, file, canvas: page.canvas, painted: [...painted], findings, note };
   } finally { cdp.close(); }
 }
 
@@ -369,8 +307,8 @@ async function main() {
   try { o = parse(process.argv.slice(2)); }
   catch (e) { process.stderr.write(`render-gate: ${e.message}\n`); process.exit(2); }
   const design = o.design ? readDesign(o.design) : null;
+  const browser = await launch({ name: "render-gate", exitCode: 2, flags: ["--font-render-hinting=none"] });
   mkdirSync(o.out, { recursive: true });
-  const browser = await launch();
   const renders = [];
   try { for (const size of o.sizes) renders.push(await renderOne(browser, o, design, size)); }
   finally { await browser.close(); }
@@ -380,6 +318,7 @@ async function main() {
     for (const r of renders) {
       process.stdout.write(`${r.size}: ${r.file}${r.findings.length ? `  ${r.findings.length} finding(s)` : "  pass"}\n`);
       for (const f of r.findings) process.stdout.write(`    ${f.check}: ${f.message}\n`);
+      if (r.note) process.stdout.write(`    note: ${r.note}\n`);
     }
     process.stdout.write(passed ? "render-gate: pass\n" : "render-gate: findings, fix and run again\n");
   }

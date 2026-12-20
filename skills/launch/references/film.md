@@ -18,7 +18,7 @@ A clip built as an HTML page on a timeline can be reviewed, diffed and re-render
 - Drive everything from CSS animations or the Web Animations API, started on load and placed with `animation-delay`. `film.mjs` pauses all of them and sets their time per frame, so they render identically every take.
 - `<video>` elements are seeked to the frame time. GSAP's global timeline is seeked if `window.gsap` exists.
 - Anything else (canvas loops, counters on `setInterval`, `requestAnimationFrame`) must expose `window.__film = { duration, seek(seconds) }` and draw the exact state for that time. `film.mjs` re-seeks two frames after rendering and fails the film if they changed: that is how clock-driven motion is caught.
-- Use the product's real fonts and tokens, and run `render-gate.mjs` on the composition at its frame size to catch font fallback and off-token colours before rendering.
+- Use the product's real fonts and tokens, and run `render-gate.mjs --canvas` on the composition at its frame size to catch font fallback and off-token colours before rendering.
 
 A minimal composition:
 

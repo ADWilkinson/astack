@@ -2,24 +2,11 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, resolve } from "node:path";
+import { chrome, ffmpeg, node as run, parsed, root, script } from "./helpers";
 
-const root = resolve(import.meta.dir, "..");
-const script = (skill: string, name: string) => resolve(root, "skills", skill, "scripts", name);
 const temp = mkdtempSync(resolve(tmpdir(), "astack-scripts-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
-
-// Parse a script's JSON output, surfacing its stderr when it printed nothing useful.
-function parsed(r: { code: number | null; out: string; err: string }) {
-  try { return JSON.parse(r.out); }
-  catch { throw new Error(`script exited ${r.code} without JSON\nstderr: ${r.err}\nstdout: ${r.out}`); }
-}
-
-// Async so the in-process fixture server can answer while the script runs.
-async function node(args: string[], env: Record<string, string> = {}) {
-  const p = Bun.spawn(["node", ...args], { cwd: temp, stdout: "pipe", stderr: "pipe", env: { ...process.env, NO_COLOR: "1", ...env } });
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
-  return { code, out, err };
-}
+const node = (args: string[], env?: Record<string, string>) => run(args, temp, env);
 
 // A 1200x630 PNG header is enough for the size sniffing in page-audit.
 function pngHeader(width: number, height: number) {
@@ -267,7 +254,7 @@ test("every script that starts Chrome passes it the mock keychain flag", async (
     "pdf.mjs": [script("web-graphics", "pdf.mjs"), page, "--out", resolve(temp, "stub.pdf")],
   };
   const launchers = new Set([...new Bun.Glob("skills/*/scripts/*.mjs").scanSync(root)]
-    .filter(path => readFileSync(resolve(root, path), "utf8").includes("--headless")).map(path => basename(path)));
+    .filter(path => readFileSync(resolve(root, path), "utf8").includes('from "./chrome.mjs"')).map(path => basename(path)));
   expect(Object.keys(runs).sort()).toEqual([...launchers].sort());
   await Promise.all(Object.entries(runs).map(async ([name, args]) => {
     const log = resolve(temp, `${name}.args`);
@@ -278,8 +265,6 @@ test("every script that starts Chrome passes it the mock keychain flag", async (
   }));
 }, 30000);
 
-const chrome = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome",
-  "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find(p => p && existsSync(p));
 test.skipIf(!chrome)("shoot captures both themes and flags overflow, stranded words and small tap targets", async () => {
   const page = resolve(temp, "page.html");
   writeFileSync(page, `<!doctype html><meta name="viewport" content="width=device-width">
@@ -431,7 +416,6 @@ test.skipIf(!chrome)("render-gate fails fallen-back fonts, changed copy, clippin
   expect(clamped.out).toContain("required copy is truncated");
 }, 120000);
 
-const ffmpeg = Bun.which("ffmpeg") !== null;
 test.skipIf(!chrome || !ffmpeg)("film renders a seekable composition and fails black openings and clock-driven motion", async () => {
   writeFileSync(resolve(temp, "film.html"), `<!doctype html><html data-duration="1"><style>body{margin:0;background:#F6F8FA;font:600 48px Arial,sans-serif;color:#0E1726}
     h1{margin:40px;animation:in .4s both}.bar{position:absolute;left:0;bottom:0;height:12px;background:#2457D6;animation:grow 1s linear both}

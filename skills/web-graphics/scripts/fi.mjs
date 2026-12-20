@@ -3,11 +3,12 @@
 // a structural check, and looping alpha video to ship. Ported from fun-isometric by Kelvin Adithya (MIT, see kit/LICENSE).
 // Requires Node 22.13+ or Bun, Chrome or Chromium, and ffmpeg for sheet and export. No dependencies: each TypeScript file
 // is type-stripped and served to Chrome from a local server, and Chrome is driven over the DevTools protocol.
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
+import { launch } from "./chrome.mjs";
 
 const HELP = `Usage:
   fi check  <icons.ts> [name...]
@@ -27,18 +28,25 @@ Colours, on sheet, frame and export:
 fun.ts must sit next to icons.ts (copy the kit from this skill's kit/ folder). Run with node or bun.
 Set CHROME_PATH to choose the browser.`;
 
-// Anything that exits early still takes Chrome and its profile down with it.
-const cleanups = [];
-const die = m => { console.error(`fi: ${m}`); for (const c of cleanups.splice(0)) c(); process.exit(1); };
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const die = m => { console.error(`fi: ${m}`); process.exit(1); };
+// A folder that is gone when fi ends, however it ends.
+const scratch = name => {
+  const dir = mkdtempSync(join(tmpdir(), name));
+  process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
 
 const argv = process.argv.slice(2);
-const flags = {}, pos = [];
+if (argv.includes("--help") || argv.includes("-h")) { console.log(HELP); process.exit(0); }
+const flags = {}, pos = [], NUMBERS = ["fps", "cells", "px", "hue"], TEXT = ["out", "bg", "palette", "brand", "mono"];
 for (let i = 0; i < argv.length; i++) {
-  if (argv[i].startsWith("--")) flags[argv[i].slice(2)] = argv[i + 1] === undefined || argv[i + 1].startsWith("--") ? true : argv[++i];
-  else pos.push(argv[i]);
+  if (!argv[i].startsWith("--")) { pos.push(argv[i]); continue; }
+  const flag = argv[i].slice(2), value = argv[++i];
+  if (![...NUMBERS, ...TEXT].includes(flag)) die(`unknown option --${flag}`);
+  if (value === undefined || value.startsWith("--")) die(`--${flag} needs a value`);
+  if (NUMBERS.includes(flag) && !(flag === "hue" ? Number.isFinite(Number(value)) : Number(value) > 0)) die(`--${flag} takes a number, not "${value}"`);
+  flags[flag] = value;
 }
-if (flags.help) { console.log(HELP); process.exit(0); }
 const [cmd, file, ...names] = pos;
 if (!cmd || !file) { console.error(HELP); process.exit(1); }
 if (!["check", "sheet", "frame", "export"].includes(cmd)) die(`unknown command ${cmd}\n${HELP}`);
@@ -47,6 +55,12 @@ const kit = join(dirname(mod), "fun.ts");
 if (!existsSync(mod)) die(`no ${mod}`);
 if (!existsSync(kit)) die(`no fun.ts next to ${mod}, copy the kit there`);
 if ((cmd === "sheet" || cmd === "export") && spawnSync("ffmpeg", ["-version"]).status !== 0) die("ffmpeg is needed for sheet and export");
+// A palette by name, or its six slots as JSON, in a file or in place.
+let palette = flags.palette;
+if (palette && !/^[a-z]+$/.test(palette)) {
+  try { palette = JSON.parse(existsSync(palette) ? readFileSync(palette, "utf8") : palette); }
+  catch (e) { die(`--palette is not a palette name, JSON or a .json file: ${e.message}`); }
+}
 
 // Types out, JavaScript in: Bun's transpiler under Bun, node:module's stripper under Node.
 async function stripper() {
@@ -134,13 +148,18 @@ Object.assign(window, {
 });`;
 
 // Serves the entry and any module under the icons folder or the working directory, extensionless imports resolved.
+// The page only learns that a module did not load, so the reason is kept in `refused`.
+const refused = [];
 async function serve() {
   const strip = await stripper();
   const roots = [dirname(mod), process.cwd()].map(r => r.endsWith(sep) ? r : r + sep);
   const fsUrl = p => "/@fs" + p.split(sep).join("/");
   const server = createServer((req, res) => {
     const url = new URL(req.url, "http://fi");
-    const send = (type, body, code = 200) => { res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(body); };
+    const send = (type, body, code = 200) => {
+      if (code !== 200 && url.pathname.startsWith("/@fs/")) refused.push(body);
+      res.writeHead(code, { "content-type": type, "cache-control": "no-store" }); res.end(body);
+    };
     if (url.pathname === "/") return send("text/html", '<!doctype html><body style="margin:0"><script type="module" src="/__fi.js"></script>');
     if (url.pathname === "/__fi.js") return send("text/javascript", ENTRY(fsUrl(mod), fsUrl(kit)));
     if (!url.pathname.startsWith("/@fs/")) return send("text/plain", "not found", 404);
@@ -157,119 +176,33 @@ async function serve() {
   return server;
 }
 
-function findChrome() {
-  const env = process.env.CHROME_PATH;
-  if (env && existsSync(env)) return env;
-  const candidates = [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser",
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-  ];
-  return candidates.find(c => existsSync(c)) ?? die("no Chrome or Chromium found, set CHROME_PATH");
-}
-
-async function launch() {
-  const profile = mkdtempSync(join(tmpdir(), "fi-profile-"));
-  const proc = spawn(findChrome(), [
-    // Without the mock keychain, macOS opens a "Keychain Not Found" dialog when HOME has no login keychain.
-    "--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check",
-    "--mute-audio", "--disable-extensions", "--disable-background-networking",
-    ...(process.env.CI || process.getuid?.() === 0 ? ["--no-sandbox"] : []), "about:blank",
-  ], { stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });
-  // Chrome's helpers (crashpad, zygote) outlive the main process and keep writing the profile.
-  const stop = () => { try { process.kill(process.platform === "win32" ? proc.pid : -proc.pid, "SIGKILL"); } catch { /* already gone */ } };
-  const remove = () => {
-    try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
-    catch (e) { process.stderr.write(`warning: could not remove ${profile}: ${e.code ?? e.message}\n`); }
-  };
-  const kill = () => { stop(); remove(); };
-  cleanups.push(kill);
-  let stderr = "";
-  proc.stderr.on("data", d => { stderr = (stderr + d).slice(-2000); });
-  const exited = new Promise(r => proc.once("exit", r));
-  const port = await new Promise((ok, fail) => {
-    const timer = setTimeout(() => { clearInterval(poll); fail(new Error("Chrome did not expose a DevTools port")); }, 15000);
-    const poll = setInterval(() => {
-      const f = join(profile, "DevToolsActivePort");
-      const p = existsSync(f) && readFileSync(f, "utf8").split("\n")[0];
-      if (p) { clearInterval(poll); clearTimeout(timer); ok(Number(p)); }
-    }, 50);
-    proc.on("exit", code => { clearInterval(poll); clearTimeout(timer); fail(new Error(`Chrome exited (${code}) ${stderr.trim().split("\n").slice(-2).join(" | ")}`)); });
-  }).catch(async e => { stop(); await Promise.race([exited, sleep(3000)]); remove(); cleanups.splice(cleanups.indexOf(kill), 1); throw e; });
-  const close = async () => {
-    cleanups.splice(cleanups.indexOf(kill), 1);
-    stop();
-    await Promise.race([exited, sleep(3000)]);
-    remove();
-  };
-  return { port, close };
-}
-
-async function connect(port) {
-  const res = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" });
-  const ws = new WebSocket((await res.json()).webSocketDebuggerUrl);
-  await new Promise((ok, fail) => { ws.onopen = ok; ws.onerror = fail; });
-  let id = 0;
-  const pending = new Map(), errors = [];
-  ws.onmessage = e => {
-    const msg = JSON.parse(e.data);
-    if (msg.id && pending.has(msg.id)) {
-      const { ok, fail } = pending.get(msg.id); pending.delete(msg.id);
-      msg.error ? fail(new Error(msg.error.message)) : ok(msg.result);
-    } else if (msg.method === "Runtime.exceptionThrown") errors.push(msg.params.exceptionDetails?.exception?.description?.split("\n")[0] ?? "exception");
-  };
-  const send = (method, params = {}) => new Promise((ok, fail) => {
-    const n = ++id; pending.set(n, { ok, fail }); ws.send(JSON.stringify({ id: n, method, params }));
-  });
-  // Calls a window function in the page with JSON arguments and returns its JSON result.
-  const call = async (fn, ...args) => {
-    const r = await send("Runtime.evaluate", { expression: `window.${fn}(...${JSON.stringify(args)})`, returnByValue: true, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.split("\n")[0] ?? r.exceptionDetails.text);
-    return r.result.value;
-  };
-  return { send, call, errors, close: () => ws.close() };
-}
-
 const server = await serve();
-cleanups.push(() => server.close());
-const chrome = await launch().catch(e => die(e.message));
 let exitCode = 0;
 try {
-  const cdp = await connect(chrome.port);
-  await cdp.send("Runtime.enable");
-  await cdp.send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
-  let all;
-  for (let t = 0; t < 150 && !all; t++) {
-    await sleep(100);
-    all = (await cdp.send("Runtime.evaluate", { expression: "window.icons", returnByValue: true })).result.value;
-    if (cdp.errors.length) die(`the icons module failed in the page: ${cdp.errors.join("; ")}`);
-  }
-  if (!all) die("the icons module never loaded");
+  const chrome = await launch({ name: "fi" });
+  const cdp = await chrome.page();
+  // Calls a window function in the page with JSON arguments and returns its JSON result.
+  const call = (fn, ...args) => cdp.evaluate(`window.${fn}(...${JSON.stringify(args)})`);
+  // The entry is a module, so the load event comes after it and everything it imports has run, or failed to.
+  const { late } = await cdp.open(`http://127.0.0.1:${server.address().port}/`);
+  const all = await cdp.evaluate("window.icons ?? null");
+  if (!all) die(`the icons module ${late ? "did not load within 20s" : `failed: ${[...refused, ...cdp.issues.console, ...cdp.issues.requests].slice(0, 3).join("; ")}`}`);
   if (!all.length) die(`no icons exported from ${file}`);
-  const spec = {
-    palette: typeof flags.palette !== "string" ? undefined : /^[a-z]+$/.test(flags.palette) ? flags.palette
-      : JSON.parse(existsSync(flags.palette) ? readFileSync(flags.palette, "utf8") : flags.palette),
-    hue: flags.hue !== undefined ? Number(flags.hue) : undefined,
-    brand: typeof flags.brand === "string" ? flags.brand : undefined,
-    mono: typeof flags.mono === "string" ? flags.mono : undefined,
-  };
-  await cdp.call("colours", spec);
+  await call("colours", { palette, hue: flags.hue === undefined ? undefined : Number(flags.hue), brand: flags.brand, mono: flags.mono });
   const named = n => all.find(i => i.name === n) ?? die(`no icon "${n}" in ${all.map(i => i.name).join(", ")}`);
   const pick = names.length && (cmd === "check" || cmd === "sheet") ? names.map(named) : all;
   const png = url => Buffer.from(url.split(",")[1], "base64");
-  const shot = (name, f, px, bg) => cdp.call("shot", name, f, px, bg ?? null);
+  const shot = (name, f, px, bg) => call("shot", name, f, px, bg ?? null);
   const ffmpeg = (args, what) => { if (spawnSync("ffmpeg", ["-v", "error", "-y", ...args], { stdio: "inherit" }).status) die(`ffmpeg failed: ${what}`); };
 
   if (cmd === "sheet") {
     const [fps, cells, px] = [Number(flags.fps ?? 10), Number(flags.cells ?? 20), Number(flags.px ?? 200)];
     const out = resolve(flags.out ?? "sheet.png");
-    const tmp = mkdtempSync(join(tmpdir(), "fi-sheet-"));
+    const tmp = scratch("fi-sheet-");
     let n = 0;
     for (const icon of pick)
       for (let i = 0; i < cells; i++) writeFileSync(join(tmp, `${String(n++).padStart(5, "0")}.png`), png(await shot(icon.name, (i * 60) / fps, px, "#ffffff")));
     ffmpeg(["-i", join(tmp, "%05d.png"), "-vf", `tile=10x${Math.ceil(n / 10)}`, "-frames:v", "1", out], "tile");
-    rmSync(tmp, { recursive: true, force: true });
     console.log(`${out}  ${pick.map(i => i.name).join(", ")}  ${fps}fps x ${cells}`);
   } else if (cmd === "frame") {
     const [name, f] = names;
@@ -282,7 +215,7 @@ try {
     const icon = named(names[0]);
     const px = Math.round(Number(flags.px ?? 400) / 2) * 2;
     const dir = resolve(flags.out ?? ".");
-    const tmp = mkdtempSync(join(tmpdir(), "fi-export-"));
+    const tmp = scratch("fi-export-");
     for (let f = 0; f < icon.frames; f++) writeFileSync(join(tmp, `${String(f).padStart(5, "0")}.png`), png(await shot(icon.name, f, px, flags.bg)));
     const src = ["-framerate", "60", "-i", join(tmp, "%05d.png"), "-an"];
     const base = join(dir, icon.name);
@@ -294,15 +227,14 @@ try {
         ffmpeg([...src, "-c:v", "hevc_videotoolbox", "-alpha_quality", "0.75", "-allow_sw", "1", "-b:v", "800k", "-tag:v", "hvc1", `${base}.mp4`], `${base}.mp4`);
     }
     writeFileSync(`${base}.png`, png(await shot(icon.name, icon.still, px, flags.bg)));
-    rmSync(tmp, { recursive: true, force: true });
     console.log(`${base}.${flags.bg ? "mp4" : "webm"}  ${icon.frames} frames at ${px}px, poster ${base}.png`);
   } else {
     let bad = 0;
     for (const icon of pick) {
       const L = icon.frames - 1;
-      const problems = [...await cdp.call("lint", icon.name)];
-      const clipped = await cdp.call("clipped", icon.name);
-      const [before, wrap, after] = [await cdp.call("delta", icon.name, L - 1, L), await cdp.call("delta", icon.name, L, 0), await cdp.call("delta", icon.name, 0, 1)];
+      const problems = [...await call("lint", icon.name)];
+      const clipped = await call("clipped", icon.name);
+      const [before, wrap, after] = [await call("delta", icon.name, L - 1, L), await call("delta", icon.name, L, 0), await call("delta", icon.name, 0, 1)];
       if (clipped.length) problems.push(`touches the canvas edge on ${clipped.length} frame${clipped.length > 1 ? "s" : ""} (${clipped.slice(0, 6).join(", ")}${clipped.length > 6 ? ", ..." : ""}): shrink it or pull it in`);
       // the wrap from the last frame to the first should change no more than the frames either side of it
       if (wrap > 300 && wrap > 3 * Math.max(before, after))
@@ -313,9 +245,6 @@ try {
     console.log(bad ? `fi: ${bad} of ${pick.length} icons need work` : `fi: ${pick.length} icons pass`);
     exitCode = bad ? 1 : 0;
   }
-  cdp.close();
-} finally {
   await chrome.close();
-  server.close();
-}
+} catch (e) { die(e.message); }
 process.exit(exitCode);

@@ -1,0 +1,241 @@
+// What the browser scripts must not let through, and must not complain about. Every case here was a real
+// fault: a check that passed a broken page, failed a sound one, or never ended.
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { chrome, ffmpeg, node, parsed, root, script } from "./helpers";
+
+const temp = mkdtempSync(resolve(tmpdir(), "astack-browser-"));
+afterAll(() => rmSync(temp, { recursive: true, force: true }));
+const run = (skill: string, name: string, ...args: string[]) => node([script(skill, name), ...args], temp);
+const file = (name: string, body: string) => { writeFileSync(resolve(temp, name), body); return resolve(temp, name); };
+const phone = `<meta name="viewport" content="width=device-width, initial-scale=1">`;
+// A face each platform has, so a healthy page never falls back.
+const face = process.platform === "linux" ? "Liberation Sans" : "Arial";
+
+let server: ReturnType<typeof Bun.serve>, base = "";
+const stalled = new Set<string>();
+beforeAll(() => {
+  server = Bun.serve({ port: 0, idleTimeout: 60, fetch(req) {
+    const html = (body: string, status = 200) => new Response(`<!doctype html>${phone}${body}`, { status, headers: { "content-type": "text/html" } });
+    const { pathname, search } = new URL(req.url);
+    switch (pathname) {
+      case "/": return html("<h1>Fine</h1>");
+      case "/alert": return html(`<script>alert("Read me first")</script><h1>After the alert</h1>`);
+      case "/frame": return html(`<h1>Sound page</h1><iframe src="/gone"></iframe>`);
+      case "/slow": return html(`<h1>Still loading</h1><img src="/stall${search}">`);
+      // Headers never come, so the page's load event never does either.
+      case "/stall": stalled.add(search); return new Promise<Response>(() => {});
+      default: return html("<h1>Not here</h1>", 404);
+    }
+  } });
+  base = `http://localhost:${server.port}`;
+});
+afterAll(() => server.stop(true));
+
+test("shoot refuses arguments it cannot use instead of capturing something else", async () => {
+  const page = file("plain.html", "<h1>Plain</h1>");
+  const cases = [["--widths", "abc"], ["--widths", "390px,1440"], ["--height", "tall"], ["--themes", "drak"], ["--motion", "reduced"], ["--wait", "abc"],
+    ["--wait", ""], ["--frames", "abc"], ["--frames", "1.5"], ["--every", "0"], ["--scale", "0"], ["--nope"], ["-x"], [page]];
+  const runs = await Promise.all(cases.map(args => run("dogfood", "shoot.mjs", page, ...args)));
+  expect(runs.map((r, i) => [cases[i], r.code, r.out])).toEqual(cases.map(args => [args, 1, ""]));
+  const missing = await run("dogfood", "shoot.mjs", "no-such-page.html");
+  expect([missing.code, missing.err]).toEqual([1, "shoot: File not found: no-such-page.html\n"]);
+});
+
+test("a browser script says what is wrong with CHROME_PATH", async () => {
+  const r = await node([script("dogfood", "shoot.mjs"), file("plain.html", "<h1>Plain</h1>")], temp, { CHROME_PATH: temp });
+  expect([r.code, r.err]).toEqual([1, `shoot: CHROME_PATH is not a browser binary: ${temp}\n`]);
+});
+
+test("fi prints help, and refuses options and palettes it does not know", async () => {
+  const icons = resolve(root, "skills/web-graphics/kit/icons.ts");
+  expect((await run("web-graphics", "fi.mjs", "-h")).code).toBe(0);
+  for (const [args, message] of [[["--pallete", "matcha"], "unknown option --pallete"], [["--px", "big"], "--px takes a number"],
+    [["--palette"], "--palette needs a value"], [["--palette", "{main:1}"], "--palette is not a palette name, JSON or a .json file"]] as const) {
+    const r = await run("web-graphics", "fi.mjs", "frame", icons, "coins", "0", ...args);
+    expect(r.code).toBe(1);
+    expect(r.err).toStartWith(`fi: ${message}`);
+    expect(r.err).not.toContain("    at ");
+  }
+});
+
+describe.skipIf(!chrome)("in a browser", () => {
+  test.concurrent("shoot captures a page that opens an alert, and one whose iframe is missing", async () => {
+    const [alert, frame, gone] = await Promise.all(["/alert", "/frame", "/gone"].map((path, i) =>
+      run("dogfood", "shoot.mjs", base + path, "--widths", "390", "--themes", "light", "--wait", "0", "--out", `page-${i}`, "--json")));
+    expect(alert.code).toBe(0);
+    expect(parsed(alert).captures[0]).toMatchObject({ loadError: null, consoleErrors: ["alert dialog: Read me first"] });
+    expect(frame.code).toBe(0);
+    expect(parsed(frame).captures[0]).toMatchObject({ loadError: null, failedRequests: [`404 ${base}/gone`] });
+    expect(gone.code).toBe(1);
+    expect(parsed(gone).captures[0].loadError).toBe("page returned HTTP 404");
+  }, 60000);
+
+  test.concurrent("shoot fails when --click matches nothing, and runs the phone checks without a viewport tag", async () => {
+    const page = file("no-viewport.html", `<!doctype html><button style="width:30px;height:30px">x</button>`);
+    const [click, plain] = await Promise.all([["--click", "#menu", "--out", "click"], ["--out", "no-viewport"]].map(args =>
+      run("dogfood", "shoot.mjs", page, "--widths", "390", "--themes", "light", "--wait", "0", "--json", ...args)));
+    expect(click.code).toBe(1);
+    expect(parsed(click).captures[0].loadError).toBe("--click matched nothing: #menu");
+    expect(plain.code).toBe(0);
+    expect(parsed(plain).captures[0]).toMatchObject({ phoneLayoutWidth: 980, smallTapTargets: ["x 30x30"], selectableControls: ["x"] });
+  }, 60000);
+
+  test.concurrent("shoot --shift compares every marked region, not the first 80", async () => {
+    const page = (name: string, top: number) => file(name, `<!doctype html>${phone}<style>body{margin:0}i{display:block;height:1px}</style>
+      ${Array.from({ length: 100 }, (_, i) => `<i id="r${i}"></i>`).join("")}<button id="buy" style="position:absolute;top:${top}px">Buy</button>`);
+    const r = await run("ship", "shoot.mjs", page("shift-a.html", 200), "--shift", page("shift-b.html", 500), "--widths", "390", "--themes", "light", "--wait", "0", "--out", "regions", "--json");
+    expect(r.code).toBe(1);
+    const [capture] = parsed(r).captures;
+    expect(capture.shift.shifts.map((s: any) => [s.key, s.dy])).toEqual([["#buy", 300]]);
+    expect([capture.regionCount, capture.regions.length]).toEqual([101, 80]);
+  }, 60000);
+
+  // Twenty seconds is the limit the scripts wait for a load, so these two take that long.
+  test.concurrent("a page that never finishes loading fails, and shoot still shows how far it got", async () => {
+    const [shot, taste] = await Promise.all([
+      run("dogfood", "shoot.mjs", `${base}/slow`, "--widths", "390", "--themes", "light", "--wait", "0", "--out", "slow", "--json"),
+      run("web-design", "taste.mjs", `${base}/slow`, "--widths", "1440", "--wait", "0", "--out", "slow-taste")]);
+    expect(shot.code).toBe(1);
+    const [capture] = parsed(shot).captures;
+    expect(capture.loadError).toBe("page did not finish loading within 20s");
+    expect(existsSync(resolve(temp, capture.files[0]))).toBe(true);
+    expect([taste.code, taste.err]).toEqual([1, "taste: page did not finish loading within 20s\n"]);
+  }, 90000);
+
+  // Chrome's whole process group carries the temp folder in its arguments, which is how these two find it.
+  const inFolder = (dir: string) => Bun.spawnSync(["pgrep", "-f", dir]).stdout.toString().split("\n").filter(Boolean).map(Number).filter(pid => pid !== process.pid);
+  const midLoad = async (name: string, skill: string, tool: string, ...args: string[]) => {
+    const dir = resolve(temp, `${name}-tmp`);
+    mkdirSync(dir);
+    const p = Bun.spawn(["node", script(skill, tool), `${base}/slow?${name}`, "--out", name, ...args], { cwd: temp, stdout: "pipe", stderr: "pipe", env: { ...process.env, TMPDIR: dir } });
+    for (let i = 0; !stalled.has(`?${name}`) && i < 400; i++) await Bun.sleep(50);
+    expect([...stalled]).toContain(`?${name}`);
+    return { p, dir };
+  };
+  test.concurrent("losing the browser fails the run, and stopping the run takes the browser with it", async () => {
+    const [lost, stopped] = await Promise.all([midLoad("lost", "dogfood", "shoot.mjs", "--widths", "390", "--themes", "light"), midLoad("stopped", "launch", "render-gate.mjs")]);
+    for (const pid of inFolder(lost.dir).filter(pid => pid !== lost.p.pid)) process.kill(pid, "SIGKILL");
+    expect([await lost.p.exited, await new Response(lost.p.stderr).text()]).toEqual([1, "shoot: browser connection closed\n"]);
+    expect(readdirSync(lost.dir)).toEqual([]);
+
+    stopped.p.kill("SIGINT");
+    expect(await stopped.p.exited).toBe(2);
+    for (let i = 0; inFolder(stopped.dir).length && i < 40; i++) await Bun.sleep(50);
+    expect(inFolder(stopped.dir)).toEqual([]);
+    expect(readdirSync(stopped.dir)).toEqual([]);
+  }, 60000);
+
+  test.concurrent("a helper that outlives the browser does not hold the run open", async () => {
+    // Chrome's crash reporter and updater run in a session of their own and inherit its stderr.
+    const wrapper = resolve(temp, "lingering-chrome");
+    writeFileSync(wrapper, `#!/bin/sh\nperl -e 'use POSIX; exit if fork; setsid(); sleep 45' &\nexec "${chrome}" "$@"\n`, { mode: 0o755 });
+    const started = Date.now();
+    const r = await node([script("dogfood", "shoot.mjs"), `${base}/`, "--widths", "390", "--themes", "light", "--wait", "0", "--out", "linger"], temp, { CHROME_PATH: wrapper });
+    expect([r.code, r.err]).toEqual([0, ""]);
+    expect(Date.now() - started).toBeLessThan(40000);
+  }, 60000);
+
+  test.concurrent("taste refuses an error page, and reports the face and colours that painted", async () => {
+    const page = file("brand.html", `<!doctype html><style>body{margin:0;background:oklch(0.984 0.003 247.858);font:16px "Brand Sans Missing","${face}",sans-serif;color:oklch(0.279 0.041 260.031)}
+      a{color:oklch(0.623 0.214 259.815)}</style><p>${"What the reference says it uses and what it paints. ".repeat(4)}</p><a href="#">Start</a>`);
+    const [gone, r] = await Promise.all([run("web-design", "taste.mjs", `${base}/gone`, "--widths", "1440", "--wait", "0", "--out", "gone-taste"),
+      run("web-design", "taste.mjs", page, "--widths", "1440", "--wait", "0", "--out", "brand-taste", "--json")]);
+    expect([gone.code, gone.err]).toEqual([1, "taste: page returned HTTP 404\n"]);
+    expect(r.code).toBe(0);
+    const { digest } = parsed(r).widths[0];
+    expect(digest.fonts.map((f: any) => f.value)).toEqual([face]);
+    expect(digest.warnings.join()).toContain(`"Brand Sans Missing" is asked for but ${face} painted`);
+    expect([digest.ground, ...digest.ink.map((i: any) => i.value)]).toEqual(["#f8fafc", "#1d293d", "#2b7fff"]);
+  }, 60000);
+
+  const gate = async (name: string, body: string, ...args: string[]) => {
+    const r = await run("launch", "render-gate.mjs", file(name, body), "--out", "gate", "--json", ...args);
+    return { code: r.code, findings: parsed(r).renders[0].findings.map((f: any) => `${f.check}: ${f.message}`), note: parsed(r).renders[0].note };
+  };
+  const card = (css: string, body: string) => `<!doctype html><style>body{margin:0;font:40px "${face}",sans-serif;background:#fff;color:#111}${css}</style>${body}`;
+
+  test.concurrent("render-gate finds text cut by a parent, below a card and painted invisibly", async () => {
+    const [parent, tall, page, faded] = await Promise.all([
+      gate("parent.html", card(".box{width:200px;height:60px;overflow:hidden}p{margin:0;white-space:nowrap}", `<div class="box"><p>Copy that a parent cuts</p></div>`), "--size", "600x400"),
+      gate("tall.html", card("p{margin:0;font-size:90px}", "<p>A headline so long that it runs past the bottom of the card it was set on</p>"), "--size", "600x400", "--canvas"),
+      gate("tall-page.html", card("p{margin:0;font-size:90px}", "<p>A headline so long that it runs past the bottom of the card it was set on</p>"), "--size", "600x400"),
+      gate("faded.html", card("div{opacity:0}", "<h1>Shown</h1><div><p>Rates you can see</p></div>"), "--size", "600x400", "--expect", "Shown", "--expect", "Rates you can see"),
+    ]);
+    expect(parent.findings).toEqual([`clip: text cut off by div.box: p "Copy that a parent cuts"`]);
+    expect(tall.findings).toEqual([`clip: text cropped by the canvas edge: p "A headline so long that it runs past the"`]);
+    expect(page.findings).toEqual([]);
+    expect(page.note).toContain("pass --canvas");
+    expect(faded.findings).toEqual([`copy: in the page but not visible: "Rates you can see"`]);
+  }, 60000);
+
+  test.concurrent("render-gate leaves sound layouts alone", async () => {
+    const css = `.btn{position:relative;overflow:hidden;display:inline-block;line-height:1;background:#eee}
+      .btn::after{content:"";position:absolute;inset:0;left:100%;width:100%}
+      .clip{overflow:hidden;height:1px}.tip{position:absolute;top:200px;left:300px}
+      .slides{overflow:hidden;width:300px;white-space:nowrap;font-size:20px}.slide{display:inline-block;width:300px}
+      pre{width:200px;overflow-x:auto;font:20px "${face}"}.long{height:900px}`;
+    const [fine, icon] = await Promise.all([
+      gate("fine.html", card(css, `<button class="btn" style="font:40px '${face}';color:#111;border:0">Buy now</button>
+        <div class="clip"><span class="tip">Placed against the page, so nothing cuts it</span></div>
+        <div class="slides"><span class="slide">First slide</span><span class="slide">Second slide</span></div>
+        <pre>const line = "long enough that the code block scrolls sideways";</pre><div class="long"></div>`), "--size", "900x600", "--expect", "Buy now"),
+      (async () => parsed(await run("launch", "render-gate.mjs", `${base}/`, "--out", "gate-http", "--json")).renders[0].findings)(),
+    ]);
+    expect(fine.findings).toEqual([]);
+    // No favicon is not a failed request of the page.
+    expect(icon).toEqual([]);
+  }, 60000);
+
+  test.concurrent("render-gate reads tokens in any colour syntax and checks an SVG file", async () => {
+    file("oklch.css", `:root{--bg:oklch(1 0 0);--ink:oklch(0.279 0.041 260.031);--line:#2b7fff80}`);
+    const drawing = (fill: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200"><rect width="400" height="200" fill="oklch(1 0 0)"/>
+      <g><defs><path id="p" d="M0 0h9v9z"/></defs><line x1="0" y1="190" x2="400" y2="190" stroke="#2b7fff" stroke-width="4"/>
+      <text x="20" y="60" font-family="${face}" font-size="30" fill="${fill}"><tspan>Rates you</tspan><tspan x="20" dy="36">can see</tspan></text></g></svg>`;
+    const [ok, off] = await Promise.all([
+      gate("ok.svg", drawing("oklch(0.279 0.041 260.031)"), "--size", "400x200", "--design", "oklch.css", "--expect", "Rates you can see"),
+      gate("off.svg", drawing("red"), "--size", "400x200", "--design", "oklch.css", "--expect", "Rates you can keep"),
+    ]);
+    expect(ok.findings).toEqual([]);
+    expect(off.findings).toEqual([`copy: missing or changed: "Rates you can keep"`, "colour: rgb(255, 0, 0) is not a token: fill on text"]);
+  }, 60000);
+
+  test.concurrent("pdf keeps another document's pages, and judges size and clipping by what prints", async () => {
+    const dir = resolve(temp, "pages");
+    mkdirSync(dir);
+    for (const name of ["report-summary-01.png", "report-chart-2.png", "report-2.png", "report-07.png"]) writeFileSync(resolve(dir, name), "x");
+    const sheet = (body: string) => `<!doctype html><style>@page{size:A4;margin:0}body{margin:0;font:12pt "${face}"}.page{position:relative;width:210mm;height:297mm;overflow:hidden}
+      .turned{display:inline-block;margin:40px;font-size:9pt;rotate:0deg;transform:rotate(90deg)}.screen{font-size:4pt}@media print{.screen{display:none}}
+      .card{position:relative;overflow:hidden;width:300px;padding:20px}.card h2{line-height:1;overflow:hidden}.blob{position:absolute;right:-40px;bottom:-40px;width:90px;height:90px;border-radius:50%;background:#eee}
+      .cut{width:80px;overflow:hidden;white-space:nowrap}.half{transform:scale(.5)}</style><div class="page">${body}</div>`;
+    const [ok, bad] = await Promise.all([
+      run("web-graphics", "pdf.mjs", file("report.html", sheet(`<span class="turned">Axis label</span><div class="screen"><p>Only on screen</p></div>
+        <div class="card"><h2>Renewals</h2><p>Forty two customers renewed.</p><i class="blob"></i></div>`)), "--wait", "0", "--json"),
+      run("web-graphics", "pdf.mjs", file("other.html", sheet(`<div class="cut"><p>A line that its box cuts</p></div><p class="half">Half size</p>`)), "--pages", "other-pages", "--wait", "0", "--json"),
+    ]);
+    expect(parsed(ok).findings).toEqual([]);
+    expect(readdirSync(dir).sort()).toEqual(["report-01.png", "report-2.png", "report-chart-2.png", "report-summary-01.png"]);
+    expect(parsed(bad).findings.map((f: any) => f.message)).toEqual([`page 1: p "A line that its box cuts" is cut by div.cut`, `page 1: p.half "Half size" renders at 6.0pt, under 7pt`]);
+  }, 60000);
+
+  test.concurrent("fi says why an icons file did not load", async () => {
+    const dir = resolve(temp, "broken-kit");
+    mkdirSync(dir);
+    writeFileSync(resolve(dir, "fun.ts"), "export const PALETTES = {};\n");
+    writeFileSync(resolve(dir, "icons.ts"), `import { rect } from './missing'\nexport const x = rect\n`);
+    const r = await run("web-graphics", "fi.mjs", "check", resolve(dir, "icons.ts"));
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("the icons module failed: no module");
+  }, 60000);
+
+  test.concurrent.skipIf(!ffmpeg)("film keeps its length under a shorter audio track", async () => {
+    const tone = resolve(temp, "tone.wav");
+    Bun.spawnSync(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=0.5", tone]);
+    const page = file("bar.html", `<!doctype html><html data-duration="1.5"><style>body{margin:0;background:#f6f8fa}div{height:80px;background:#2457d6;animation:g 1.5s linear both}
+      @keyframes g{from{width:10%}to{width:100%}}</style><div></div></html>`);
+    const r = await run("launch", "film.mjs", page, "--size", "320x180", "--fps", "12", "--audio", tone, "--out", "tone.mp4", "--json");
+    expect(parsed(r)).toMatchObject({ passed: true, duration: 1.5, findings: [] });
+  }, 60000);
+});

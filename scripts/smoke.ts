@@ -99,12 +99,13 @@ try {
     }
   }
 
-  // Each installed script must run on plain Node from inside its own skill folder.
+  // Each installed script must run on plain Node from inside its own skill folder. One without a #! line is a
+  // module the others import, so it has no help to print.
   const scripts = resolve(project, ".claude/skills");
   for (const name of catalog) {
     const dir = resolve(scripts, name, "scripts");
     if (!existsSync(dir) || !statSync(dir).isDirectory()) continue;
-    for (const script of readdirSync(dir).filter(file => file.endsWith(".mjs"))) {
+    for (const script of readdirSync(dir).filter(file => file.endsWith(".mjs") && readFileSync(resolve(dir, file), "utf8").startsWith("#!"))) {
       const result = run(["node", resolve(dir, script), "--help"], temp);
       check(result.code === 0 && result.out.includes("Usage"), `${name}/scripts/${script} --help exited ${result.code}`);
     }
