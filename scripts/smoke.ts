@@ -112,9 +112,9 @@ try {
   }
 
   // The routing eval needs a model to answer, so only its cases are checked here: every named skill must exist.
-  for (const file of ["cases.json", "cases-hard.json"]) {
-    const cases: { expect: string[]; also_ok?: string[] }[] = readJson(resolve(root, "evals/routing", file));
-    for (const name of new Set(cases.flatMap(c => [...c.expect, ...(c.also_ok ?? [])]))) {
+  for (const file of readdirSync(resolve(root, "evals/routing")).filter(file => /^cases.*\.json$/.test(file))) {
+    const cases: { expect?: string[]; any_of?: string[]; also_ok?: string[] }[] = readJson(resolve(root, "evals/routing", file));
+    for (const name of new Set(cases.flatMap(c => [...(c.expect ?? []), ...(c.any_of ?? []), ...(c.also_ok ?? [])]))) {
       check(catalog.includes(name), `evals/routing/${file} names unknown skill ${name}`);
     }
   }

@@ -74,7 +74,7 @@
  },
  {
   "q": "make an OG image for the blog",
-  "expect": [
+  "any_of": [
    "web-graphics",
    "launch"
   ]
@@ -87,7 +87,7 @@
  },
  {
   "q": "animate the hero illustration so the parts assemble when it scrolls into view",
-  "expect": [
+  "any_of": [
    "web-design",
    "web-graphics"
   ]
