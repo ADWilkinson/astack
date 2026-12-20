@@ -19,8 +19,8 @@ type Source = { name: string; tree: Tree; hash: string };
 type Release = { package: string; version: string };
 type Receipt = Release & { time: string; selection: "all" | string[]; skills: Record<string, string> };
 type Destination = { agent: Agent; base: string; folder: string };
-type Installation = Destination & { linked: boolean; receipt?: Receipt; contents?: string };
-type Status = "current" | "upgrade" | "modified" | "missing" | "linked";
+type Installation = Destination & { linked: boolean; receipt?: Receipt; contents?: string; newer?: boolean };
+type Status = "current" | "upgrade" | "newer" | "modified" | "missing" | "linked";
 type Skill = Source & { agent: Agent; base: string; target: string; status: Status; existing?: ReturnType<typeof info>; installedHash?: string };
 export type Options = {
   command: "help" | "version" | "list" | "status" | "install" | "update" | "doctor";
@@ -65,7 +65,8 @@ reads those folders.
 
 Install skips matching skills and requires --force to replace differing
 folders. Update uses the receipt to replace unmodified copies and requires
---force for local changes. Symlinked destinations are left untouched.
+--force for local changes or to go back to an older release. Symlinked
+destinations are left untouched.
 `;
 
 function within(base: string, target: string): boolean {
@@ -179,6 +180,8 @@ function assertOwnedDirectory(base: string, directory: OwnedDirectory): void {
   if (!stat || stat.dev !== directory.dev || stat.ino !== directory.ino)
     throw new CliError(`Directory changed; preserving it: ${directory.path}`);
 }
+// Finder writes .DS_Store into any folder someone opens. It is not an edit.
+const finderFile = ".DS_Store";
 export function snapshot(source: string): Tree {
   const files: File[] = [];
   const directories: string[] = [];
@@ -187,7 +190,7 @@ export function snapshot(source: string): Tree {
     if (!stat || stat.isSymbolicLink()) throw new CliError(`Package resources must not be symlinks: ${path}`);
     if (stat.isDirectory()) {
       if (path !== source) directories.push(relative(source, path));
-      for (const name of readdirSync(path).sort()) visit(resolve(path, name));
+      for (const name of readdirSync(path).sort()) if (name !== finderFile) visit(resolve(path, name));
     } else if (stat.isFile()) files.push({ path: relative(source, path), data: readFileSync(path), mode: stat.mode & 0o777 });
     else throw new CliError(`Unsupported package resource: ${path}`);
   };
@@ -239,6 +242,12 @@ function receiptContents(base: string, path: string): string | undefined {
   try { return readFileSync(fd, "utf8"); }
   finally { closeSync(fd); }
 }
+// Releases are plain x.y.z. Anything else is not called newer.
+function newerThan(version: string, other: string): boolean {
+  const [a, b] = [version, other].map(value => /^(\d+)\.(\d+)\.(\d+)$/.exec(value)?.slice(1).map(Number));
+  const at = a && b ? a.findIndex((part, index) => part !== b[index]) : -1;
+  return at >= 0 && a![at]! > b![at]!;
+}
 function readInstallation(destination: Destination, release: Release, allowLinked: boolean): Installation {
   const { base, folder } = destination;
   try { assertSafePath(base, folder); }
@@ -260,8 +269,8 @@ function readInstallation(destination: Destination, release: Release, allowLinke
         Object.entries(receipt.skills).some(([name, hash]) =>
           name.length > 64 || !skillName.test(name) || typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)))
       throw new Error();
-  } catch { throw new CliError(`Invalid astack receipt: ${path}`); }
-  return { ...destination, linked: false, receipt, contents };
+  } catch { throw new CliError(`Invalid astack receipt: ${path}. Delete that file and run the command again; it only records what was installed`); }
+  return { ...destination, linked: false, receipt, contents, newer: newerThan(receipt.version, release.version) };
 }
 type History = Record<string, string[]>;
 // Tree hashes of every skill as published in earlier releases. A copy with no
@@ -275,7 +284,7 @@ function releaseHistory(root: string): History {
     throw new CliError(`Invalid release history: ${path}`);
   return data;
 }
-function inspectSkill(installation: Installation, source: Source, history: History = {}): Skill {
+function inspectSkill(installation: Installation, source: Source, history: History): Skill {
   const { agent, base, folder, receipt, linked } = installation;
   const target = resolve(folder, source.name);
   const skill = { ...source, agent, base, target };
@@ -290,7 +299,8 @@ function inspectSkill(installation: Installation, source: Source, history: Histo
   if (existing.isSymbolicLink()) return { ...skill, status: "linked" };
   const hash = existing.isDirectory() ? installedHash(target) : undefined;
   const status = hash === source.hash ? "current"
-    : hash && (hash === receipt?.skills[source.name] || history[source.name]?.includes(hash)) ? "upgrade" : "modified";
+    : hash && history[source.name]?.includes(hash) ? "upgrade"
+    : hash && hash === receipt?.skills[source.name] ? (installation.newer ? "newer" : "upgrade") : "modified";
   return { ...skill, status, existing, installedHash: hash };
 }
 function replaceReceipt(base: string, path: string, before: string | undefined, after: string | undefined): void {
@@ -318,6 +328,15 @@ function replaceReceipt(base: string, path: string, before: string | undefined, 
       unlinkSync(temp);
     }
   }
+}
+// The writes are synchronous, so a signal that has a listener waits until they are done. With none, Ctrl-C would
+// stop Node between two of them and leave a skill moved aside or half staged.
+function uninterrupted(work: () => void): void {
+  const signals = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+  const wait = () => {};
+  for (const signal of signals) process.on(signal, wait);
+  try { work(); }
+  finally { for (const signal of signals) process.off(signal, wait); }
 }
 function applyPlan(plan: Plan[], receipts: ReceiptChange[]): void {
   const changes: Change[] = plan.filter(item => item.action !== "skip").map(item => ({ ...item }));
@@ -415,8 +434,11 @@ function applyPlan(plan: Plan[], receipts: ReceiptChange[]): void {
 function receiptPlan(installation: Installation, release: Release, plan: Plan[], selection?: Receipt["selection"]): ReceiptChange[] {
   const recorded = plan.filter(item => item.action !== "skip" || item.status === "current");
   if (!recorded.length) return [];
+  // Skills from a later release stay, so the receipt keeps saying which release that was.
+  const kept = plan.some(item => item.status === "newer" && item.action === "skip") ? installation.receipt!.version : release.version;
   const receipt: Receipt = {
     ...release,
+    version: kept,
     time: new Date().toISOString(),
     selection: selection ?? installation.receipt?.selection ?? recorded.map(item => item.name),
     skills: { ...installation.receipt?.skills, ...Object.fromEntries(recorded.map(item => [item.name, item.hash])) },
@@ -440,7 +462,7 @@ function onPath(name: string): string | null {
   }
   return null;
 }
-function doctor(options: Options, release: Release, sources: Source[], runtime: Runtime): Result {
+function doctor(options: Options, release: Release, sources: Source[], history: History, runtime: Runtime): Result {
   // Match the browser paths in shared/scripts/chrome.mjs.
   const chrome = [
     process.env.CHROME_PATH,
@@ -458,14 +480,15 @@ function doctor(options: Options, release: Release, sources: Source[], runtime: 
     ...process.env, HTTP_PROXY: proxy, HTTPS_PROXY: proxy, http_proxy: proxy, https_proxy: proxy,
     NO_PROXY: "", no_proxy: "", GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", GH_NO_EXTENSION_UPDATE_NOTIFIER: "1",
   } };
+  const signedIn = (...flags: string[]) => !!gh && spawnSync(gh, ["auth", "token", ...flags], ghOptions).status === 0;
   const major = Number(process.versions.node.split(".")[0]);
   const browserScripts = ["shoot.mjs", "render-gate.mjs", "film.mjs", "pdf.mjs", "taste.mjs", "fi.mjs"];
   const tools = {
     node: { version: process.versions.node, cli: major >= 20, scriptsReady: major >= 22,
       scripts: [...browserScripts, "pr-state.mjs", "verify-live.mjs", "page-audit.mjs", "slop-scan.mjs", "iso.mjs", "modern-web.mjs", "fix-history.mjs"] },
     chrome: { path: chrome, scripts: browserScripts },
-    gh: { path: gh,
-      credentialFound: !!gh && spawnSync(gh, ["auth", "token", "--no-refresh"], ghOptions).status === 0, scripts: ["pr-state.mjs"] },
+    // gh before 2.103 has no --no-refresh and nothing to refresh.
+    gh: { path: gh, credentialFound: signedIn("--no-refresh") || signedIn(), scripts: ["pr-state.mjs"] },
     ffmpeg: { path: onPath("ffmpeg"), scripts: ["film.mjs", "fi.mjs"] },
     npm: { path: onPath("npm"), scripts: ["modern-web.mjs"] },
     git: { path: onPath("git"), scripts: ["pr-state.mjs", "fix-history.mjs"] },
@@ -475,12 +498,12 @@ function doctor(options: Options, release: Release, sources: Source[], runtime: 
     const base = scopeRoot(scope, runtime);
     return agents.map(agent => {
       const summary = { agent, scope, target: resolve(base, agentFolders[agent]), version: null as string | null,
-        counts: { current: 0, upgrade: 0, modified: 0, missing: 0, linked: 0 } };
+        counts: { current: 0, upgrade: 0, newer: 0, modified: 0, missing: 0, linked: 0 } };
       try {
         const installation = readInstallation(destination(agent, realpathSync(base)), release, true);
         summary.target = installation.folder;
         summary.version = installation.receipt?.version ?? null;
-        for (const source of sources) summary.counts[inspectSkill(installation, source).status]++;
+        for (const source of sources) summary.counts[inspectSkill(installation, source, history).status]++;
         return summary;
       } catch (error) {
         return { ...summary, error: error instanceof Error ? error.message : String(error) };
@@ -516,10 +539,10 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
         : `${skills.map(entry => `${entry.name}\t${entry.summary}`).join("\n")}\n`, stderr: "" };
     }
     const sources = packageSources(root, skills, options.skills);
-    if (options.command === "doctor") return doctor(options, release, sources, runtime);
+    const history = releaseHistory(root);
+    if (options.command === "doctor") return doctor(options, release, sources, history, runtime);
     const base = realpathSync(scopeRoot(options.scope, runtime));
     const installs = options.agents.map(agent => readInstallation(destination(agent, base), release, options.command !== "install"));
-    const history = releaseHistory(root);
     const assessed = installs.flatMap(installation => sources.map(source => ({ installation, skill: inspectSkill(installation, source, history) })));
     // An install that predates receipts counts as a full install when every skill an earlier release shipped is present.
     const legacyAll = new Set(installs.filter(installation => !installation.receipt && !installation.linked &&
@@ -538,15 +561,15 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
     const updating = options.command === "update";
     const plan = assessed.map(({ installation, skill }): Plan => {
       const { status, target } = skill;
+      const differs = status === "modified" || status === "upgrade" || status === "newer";
       if (!updating) {
         assertSafePath(skill.base, target);
-        if ((status === "modified" || status === "upgrade") && !options.force)
+        if (differs && !options.force)
           throw new CliError(`Existing skill differs: ${target}. Nothing changed; use --force to replace this selected folder`);
       }
       if (status === "missing" && (!updating || installation.receipt?.selection === "all" || legacyAll.has(installation)))
         return { ...skill, action: "install" };
-      if ((status === "upgrade" && updating) ||
-          ((status === "modified" || status === "upgrade") && options.force && skill.existing?.isDirectory()))
+      if ((status === "upgrade" && updating) || (differs && options.force && skill.existing?.isDirectory()))
         return { ...skill, action: "replace" };
       return { ...skill, action: "skip" };
     });
@@ -555,19 +578,22 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
       const receipts = installs.flatMap(installation =>
         receiptPlan(installation, release, plan.filter(item => item.agent === installation.agent),
           selection ?? (legacyAll.has(installation) ? "all" : undefined)));
-      applyPlan(plan, receipts);
+      uninterrupted(() => applyPlan(plan, receipts));
     }
     if (updating) {
       const actions = plan.map(({ agent, name, target, action, status }) => ({
         agent, skill: name, target, action, status: status === "missing" && action === "skip" ? "available" : status,
       }));
-      const blocked = plan.filter(item => item.status === "modified" && item.action === "skip");
+      const left = (status: Status) => plan.filter(item => item.status === status && item.action === "skip");
+      const blocked = [...left("modified"), ...left("newer")];
       const summary = { install: 0, replace: 0, skip: 0, blocked: blocked.length };
       for (const { action } of actions) summary[action]++;
       const code = blocked.length ? 1 : 0;
       const error = !blocked.length ? "" : options.force
         ? "Modified destinations must be regular skill folders for --force to replace them."
-        : "Modified skills were left untouched. Use --force to replace modified skill folders.";
+        : [left("modified").length && "Modified skills were left untouched. Use --force to replace modified skill folders.",
+          left("newer").length && `Skills from a later release than ${pkg.version} were left untouched. Run npx ${pkg.name}@latest update, or use --force to go back to ${pkg.version}.`]
+          .filter(Boolean).join("\n");
       const lines = actions.map(item => `${item.status}: ${item.agent}/${item.skill} -> ${item.target} (${item.action})`);
       lines.push(`${options.dryRun ? "Plan" : "Update"}: ${summary.install} install, ${summary.replace} replace, ${summary.skip} skip, ${summary.blocked} blocked`);
       return {

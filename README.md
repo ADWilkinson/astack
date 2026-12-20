@@ -137,7 +137,7 @@ Compare the installed copies with the published package without changing any fil
 npx astack-skills@latest status --agent all
 ```
 
-`status` marks each skill `matching`, `upgrade`, `modified`, `missing`, `different` (changed, with no install record to compare against) or `linked` (a symlink, left alone). To upgrade, run `update`. It replaces copies you haven't edited and adds new skills to a full install. A copy you changed is left as it is and the command exits 1; pass `--force` to replace it. `doctor` says which scripts this machine can run and what is installed where:
+`status` marks each skill `matching`, `upgrade`, `modified`, `missing`, `newer` (from a later release than the one you ran), `different` (changed, with no install record to compare against) or `linked` (a symlink, left alone). To upgrade, run `update`. It replaces copies you haven't edited and adds new skills to a full install. A copy you changed, or one from a later release, is left as it is and the command exits 1; pass `--force` to replace it. `doctor` says which scripts this machine can run and what is installed where:
 
 ```sh
 npx astack-skills@latest update --agent all

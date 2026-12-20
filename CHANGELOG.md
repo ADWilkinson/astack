@@ -24,6 +24,28 @@ The checks that decide whether a change can merge or is live had the same kinds 
 - `fix-history` finds a fix's test when `--path` leaves the test's folder out, or when the file name is not ASCII. Both used to count as untested.
 - `iso` names the item it cannot draw (a missing number, a colour that is not in the palette) instead of writing a broken SVG. It accepts `--out`, like the other scripts.
 
+The installer:
+
+- An older package no longer replaces skills that a later release installed, which a stale `npx` cache could do without a word. `status` marks them `newer`, and `update` leaves them and exits 1 until you pass `--force`.
+- Opening a skill's folder in Finder no longer makes it `modified`.
+- Ctrl-C during an install waits until the folders are in place. It could leave your edited copy in a hidden backup folder.
+- `doctor` counts an unedited copy of an older release as `upgrade`, where it said `modified`. It recognises a sign-in from a GitHub CLI before 2.103, and lists `fi.mjs`.
+
+The skills:
+
+- `web-design` and `deslop` cover three more tells: text from the brief or the stack shown to the person using the screen, the server's own words as labels, and a badge that never changes. `slop-scan` flags the common cases as `context-leak`, `perpetual-badge` and `slash-eyebrow`. They draw on birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb). In six builds of one screen, raw job states reached the page in two of three with the old text and none of three with the new: a small sample, on one model.
+- `discoverability` tells crawlers apart from `robots.txt` tokens, and points at Search Console's report and opt-out for AI answers.
+- `ship` reads every unresolved review thread whatever its age. Its CI recipe no longer cancels runs on `main`.
+- Facts that had gone stale: how Safari picks its tint colour and which font overrides it applies, the names Radix gives its transform origins, how Playwright splits shards, and the image size WhatsApp will preview.
+
+The daily run that publishes patch releases:
+
+- A change that fails review gets one revision from the writer before it is rejected.
+- Its gate compares the whole checkout with the commit it started from, so work a model step committed or left behind is checked too. A skill cannot gain frontmatter settings or a command that runs as it loads.
+- It publishes only the commit that was checked, and finishes a release that stopped partway.
+
+The routing eval passes a request only when the skills it expects loaded. Loading nothing but a tolerated extra used to count. No recorded score changed.
+
 ## 0.16.7
 
 Corrected `context`'s source-trust rule so fetched material is treated as evidence, and code offered by a source is inspected rather than run. Prompted by Emil Kowalski's [ui-research security correction](https://github.com/emilkowalski/skills/commit/82d613b20ae1ef6e8c1951232d8f8edabf784f95).

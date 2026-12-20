@@ -504,6 +504,7 @@ test("update upgrades a pre-receipt copy that matches a published release and ad
   const parent = originalSkills(f);
   rmSync(resolve(parent, "ship"), { recursive: true });
   writeFileSync(resolve(f.pkg, "release-history.json"), JSON.stringify({ skills: { astack: [treeHash(snapshot(resolve(parent, "astack")))] } }));
+  expect(JSON.parse(runCLI(["doctor", "--json"], f.runtime).stdout).installations[0].counts).toMatchObject({ upgrade: 1, modified: 0, missing: 1 });
   const result = runCLI(["update", "--agent", "claude", "--json"], f.runtime);
   expect(result.code).toBe(0);
   expect(JSON.parse(result.stdout).actions.map((item: any) => [item.skill, item.status, item.action]))
@@ -519,6 +520,59 @@ test("update keeps a pre-receipt copy that matches no published release", () => 
   expect(result.code).toBe(1);
   expect(JSON.parse(result.stdout).actions.map((item: any) => item.status)).toEqual(["modified", "modified"]);
   expect(readFileSync(resolve(parent, "astack/SKILL.md"), "utf8")).toBe("Original astack\n");
+});
+test("an older package leaves copies from a later release alone until forced", () => {
+  const f = fixture();
+  const parent = resolve(f.project, ".claude/skills");
+  newRelease(f);
+  expect(runCLI(["install", "--agent", "claude"], f.runtime).code).toBe(0);
+  rmSync(resolve(parent, "astack"), { recursive: true });
+  writeFileSync(resolve(f.pkg, "package.json"), JSON.stringify({ name: "astack-skills", version: "0.2.9", type: "module" }));
+  writeFileSync(resolve(f.pkg, "skills/ship/SKILL.md"), "Older ship\n");
+  expect(JSON.parse(runCLI(["status", "--agent", "claude", "--json"], f.runtime).stdout).installations.map((item: any) => item.status)).toEqual(["missing", "newer"]);
+  const result = runCLI(["update", "--agent", "claude"], f.runtime);
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain("a later release than 0.2.9");
+  expect(readFileSync(resolve(parent, "ship/SKILL.md"), "utf8")).toBe("New ship\n");
+  // Adding the missing skill must not make the receipt call the newer one an upgrade next time.
+  expect(existsSync(resolve(parent, "astack/SKILL.md"))).toBe(true);
+  expect(runCLI(["update", "--agent", "claude"], f.runtime).code).toBe(1);
+  expect(runCLI(["install", "--agent", "claude"], f.runtime).code).toBe(1);
+  expect(runCLI(["update", "--agent", "claude", "--force"], f.runtime).code).toBe(0);
+  expect(readFileSync(resolve(parent, "ship/SKILL.md"), "utf8")).toBe("Older ship\n");
+  expect(JSON.parse(readFileSync(resolve(parent, ".astack-receipt.json"), "utf8")).version).toBe("0.2.9");
+});
+test("opening a skill folder in Finder does not count as an edit", () => {
+  const f = fixture();
+  expect(runCLI(["install", "--agent", "claude"], f.runtime).code).toBe(0);
+  for (const folder of ["ship", "ship/scripts"]) writeFileSync(resolve(f.project, ".claude/skills", folder, ".DS_Store"), "Finder");
+  const status = () => JSON.parse(runCLI(["status", "--agent", "claude", "--skill", "ship", "--json"], f.runtime).stdout).installations[0].status;
+  expect(status()).toBe("matching");
+  newRelease(f);
+  expect(status()).toBe("upgrade");
+  expect(runCLI(["update", "--agent", "claude"], f.runtime).code).toBe(0);
+});
+test("an interrupt during an install waits until the folders are in place", async () => {
+  const f = fixture();
+  const parent = originalSkills(f);
+  const cli = await compiledCLI(f);
+  const preload = resolve(f.root, "interrupt.mjs");
+  writeFileSync(preload, `import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const rename = fs.renameSync;
+fs.renameSync = function(source, destination) {
+  rename.call(this, source, destination);
+  if (!String(destination).includes(".astack-backup-ship-")) return;
+  process.kill(process.pid, "SIGINT");
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+};
+syncBuiltinESMExports();
+`);
+  const result = Bun.spawnSync(["node", "--import", preload, cli, "install", "--agent", "claude", "--force"], { cwd: f.project });
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout.toString()).toContain("replace: claude/ship");
+  expect(readdirSync(parent).sort()).toEqual([".astack-receipt.json", "astack", "ship"]);
+  expect(readFileSync(resolve(parent, "ship/SKILL.md"), "utf8")).toContain("synthetic skill");
 });
 test("update leaves symlinked skills and parent folders untouched even with force", () => {
   const f = fixture();
@@ -584,24 +638,30 @@ test("doctor reports local tools and installations without printing gh output", 
   mkdirSync(bin);
   for (const name of ["gh", "chrome", "ffmpeg", "git"]) {
     writeFileSync(resolve(bin, name), `#!/bin/sh
-test "$1" = auth && test "$2" = status && test "$NO_PROXY" = "" && test "$HTTPS_PROXY" = "http://127.0.0.1:65536" || exit 1
+test "$1 $2" = "auth token" && test "$NO_PROXY" = "" && test "$HTTPS_PROXY" = "http://127.0.0.1:65536" || exit 1
 printf 'synthetic credential\n'
 printf 'synthetic credential\n' >&2
+case "$GH_STANDIN" in signed-out) exit 1 ;; before-2.103) test $# = 2 || exit 1 ;; esac
 `, { mode: 0o755 });
   }
   expect(runCLI(["install", "--agent", "cursor", "--skill", "ship"], f.runtime).code).toBe(0);
   newRelease(f);
-  const result = Bun.spawnSync([node, cli, "doctor", "--strict", "--json"], {
-    cwd: f.project, env: { ...process.env, PATH: bin, CHROME_PATH: resolve(bin, "chrome"), HOME: f.home },
-  });
-  expect(result.exitCode).toBe(0);
-  expect(result.stderr.toString()).toBe("");
-  expect(result.stdout.toString()).not.toContain("synthetic credential");
-  const report = JSON.parse(result.stdout.toString());
+  const doctor = (standin: string) => {
+    const result = Bun.spawnSync([node, cli, "doctor", "--strict", "--json"], {
+      cwd: f.project, env: { ...process.env, PATH: bin, CHROME_PATH: resolve(bin, "chrome"), HOME: f.home, GH_STANDIN: standin },
+    });
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr.toString()).toBe("");
+    expect(result.stdout.toString()).not.toContain("synthetic credential");
+    return JSON.parse(result.stdout.toString());
+  };
+  expect(doctor("before-2.103").tools.gh.credentialFound).toBe(true);
+  expect(doctor("signed-out").tools.gh.credentialFound).toBe(false);
+  const report = doctor("");
   expect(report.tools).toMatchObject({
     node: { version: expect.any(String), cli: true, scriptsReady: true },
     chrome: { path: resolve(bin, "chrome") },
-    gh: { path: resolve(bin, "gh"), credentialFound: false, scripts: ["pr-state.mjs"] },
+    gh: { path: resolve(bin, "gh"), credentialFound: true, scripts: ["pr-state.mjs"] },
     ffmpeg: { path: resolve(bin, "ffmpeg"), scripts: ["film.mjs", "fi.mjs"] },
     npm: { path: null, scripts: ["modern-web.mjs"] },
     git: { path: resolve(bin, "git"), scripts: ["pr-state.mjs", "fix-history.mjs"] },
@@ -609,7 +669,7 @@ printf 'synthetic credential\n' >&2
   expect(report.installations).toHaveLength(6);
   expect(report.installations).toContainEqual({
     agent: "cursor", scope: "project", target: resolve(f.project, ".cursor/skills"), version: "0.2.0",
-    counts: { current: 0, upgrade: 1, modified: 0, missing: 1, linked: 0 },
+    counts: { current: 0, upgrade: 1, newer: 0, modified: 0, missing: 1, linked: 0 },
   });
   expect(readdirSync(f.project)).toEqual([".cursor"]);
   expect(readdirSync(f.home)).toEqual([]);
