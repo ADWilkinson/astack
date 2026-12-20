@@ -4,7 +4,7 @@ astack is built from other people's published practice: posts, blogs and open-so
 
 ## Sources
 
-[sources.json](https://github.com/ADWilkinson/astack/blob/main/sources.json) lists every source: X profiles of people whose work a release has drawn on or who build the tools the skills run in, the official Anthropic and OpenAI blogs and changelogs, and the repositories earlier releases credit. Add a source in a normal PR. The daily run cannot edit the list.
+[sources.json](https://github.com/ADWilkinson/astack/blob/main/sources.json) lists where it looks: X profiles of people whose work a release has drawn on or who build the tools the skills run in, the official Anthropic and OpenAI blogs and changelogs, and repositories that releases credit or the skills depend on. Add a source in a normal PR. The daily run cannot edit the list.
 
 ## The daily run
 
@@ -20,19 +20,19 @@ A change that fails the gate, or the second review, is saved as a patch in the s
 
 ## What it cannot do
 
-The unattended run changes Markdown, `catalog.json` and version fields. Scripts, the CLI, tests, workflows and `sources.json` need a person, because those run on other people's machines. Digest text is treated as untrusted: the writer and the reviewer are both told not to follow instructions inside it, and the gate does not depend on either of them obeying.
+The unattended run can change the Markdown of the skills, shared references and docs, the changelog, the skills' `openai.yaml`, `catalog.json` and version fields. Scripts, the CLI, tests, workflows and `sources.json` need a person, because those run on other people's machines. Digest text is treated as untrusted: the writer and the reviewer are both told not to follow instructions inside it, and the gate does not depend on either of them obeying.
 
 ## Running it
 
-The two model steps are shell commands, so any agent CLI works:
+The two model steps are shell commands. Any agent CLI works if it can read the web and write to the state directory without asking: the writer leaves `decision.md` there and runs `bun run metadata` and `bun run check`, and the reviewer leaves `verdict.md`. With Claude Code and Codex:
 
 ```bash
-ASTACK_WRITER_CMD='claude -p "$(cat "$ASTACK_PROMPT_FILE")" --permission-mode acceptEdits' \
-ASTACK_REVIEWER_CMD='codex exec "$(cat "$ASTACK_PROMPT_FILE")"' \
+ASTACK_WRITER_CMD='claude -p "$(cat "$ASTACK_PROMPT_FILE")" --permission-mode acceptEdits --add-dir "$HOME/.local/state/astack-self-improve" --allowedTools "Bash(bun run *)" "Bash(git checkout HEAD -- .)" "WebFetch"' \
+ASTACK_REVIEWER_CMD='codex exec --sandbox workspace-write --add-dir "$HOME/.local/state/astack-self-improve" "$(cat "$ASTACK_PROMPT_FILE")"' \
 bun scripts/self-improve.ts --state-dir ~/.local/state/astack-self-improve --dry-run
 ```
 
-`--dry-run` does everything up to the commit, saves the would-be release as `dry-run.patch` and resets the checkout. X profiles are read with the `bird` CLI (`@steipete/bird` on npm) when `AUTH_TOKEN` and `CT0` are set, and skipped otherwise. Publishing needs `gh` signed in with permission to push to `main` and run workflows.
+`--dry-run` does everything up to the commit, saves the would-be release as `dry-run.patch` and resets the checkout. X profiles are read with the `bird` CLI (`@steipete/bird` on npm, now deprecated there) when `AUTH_TOKEN` and `CT0` are set, and skipped otherwise. A profile it cannot read is listed as failed and the run carries on. Publishing needs `gh` signed in with permission to push to `main` and run workflows.
 
 ## Staying on the latest version
 

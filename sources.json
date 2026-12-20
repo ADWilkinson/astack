@@ -32,6 +32,9 @@
     { "id": "cursor-plugins", "kind": "feed", "url": "https://github.com/cursor/plugins/commits/main.atom", "why": "pstack, credited in 0.16.0" },
     { "id": "emilkowalski-skills", "kind": "feed", "url": "https://github.com/emilkowalski/skills/commits/main.atom", "why": "motion skills credited in 0.6.0, 0.10.0 and 0.13.0" },
     { "id": "shadcn-improve", "kind": "feed", "url": "https://github.com/shadcn/improve/commits/main.atom", "why": "credited in 0.11.0" },
+    { "id": "ibelick-skills", "kind": "feed", "url": "https://github.com/ibelick/skills/commits/main.atom", "why": "extract-taste, credited in 0.16.0" },
+    { "id": "fun-isometric", "kind": "feed", "url": "https://github.com/kelvinkn17/skills/commits/main.atom", "why": "animated stickers in web-graphics, credited in 0.6.0" },
+    { "id": "modern-web-guidance", "kind": "feed", "url": "https://github.com/GoogleChrome/modern-web-guidance/releases.atom", "why": "the pinned guides behind the modern-web-guidance skill; a new release means the pin needs a person" },
     { "id": "langchain-design-agent", "kind": "feed", "url": "https://github.com/langchain-ai/design-agent/commits/main.atom", "why": "Content Studio review gates, credited in 0.7.0" }
   ]
 }
