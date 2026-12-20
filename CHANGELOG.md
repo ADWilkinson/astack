@@ -33,7 +33,7 @@ The installer:
 
 The skills:
 
-- `web-design` and `deslop` cover three more tells: text from the brief or the stack shown to the person using the screen, the server's own words as labels, and a badge that never changes. `slop-scan` flags the common cases as `context-leak`, `perpetual-badge` and `slash-eyebrow`. They draw on birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb). In six builds of one screen, raw job states reached the page in two of three with the old text and none of three with the new: a small sample, on one model.
+- `web-design` and `deslop` cover three more tells: text from the brief or the stack shown to the person using the screen, the server's own words as labels, and a badge that never changes. `slop-scan` flags the common cases as `context-leak`, `perpetual-badge` and `slash-eyebrow`. They draw on birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb). In six builds of one screen, raw job states reached the page in two of three with the old text and none of three with the new: a small sample, on one model. Three smaller rows from the same gist: a disabled button labelled with an instruction, live indicators that read no data, and tabs sticking out of cards.
 - `discoverability` tells crawlers apart from `robots.txt` tokens, and points at Search Console's report and opt-out for AI answers.
 - `ship` reads every unresolved review thread whatever its age. Its CI recipe no longer cancels runs on `main`.
 - Facts that had gone stale: how Safari picks its tint colour and which font overrides it applies, the names Radix gives its transform origins, how Playwright splits shards, and the image size WhatsApp will preview.
