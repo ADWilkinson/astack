@@ -1,16 +1,19 @@
 ---
 colors:
-  ink: "#112c28"
-  enamel: "#fff9e7"
-  ground: "#ffbc39"
-  handle: "#1d5b49"
-  steel: "#acbfb1"
+  ground: "#191d23"
+  ink: "#eee9dd"
+  ember: "#cbaa78"
+  deck-copy: "#c0cbd4"
+  block-type-shade: "#6f6a5f"
+  deep-water: "#102230"
+  hull-shadow: "#182432"
+  crest: "#81b9b4"
 ---
 
 # astack README artwork
 
-The cover shows the parts of a software toolkit as folding tools. The ruler and pencil are for design, the magnifier for inspection, and the pointer for interaction. Keep the green handle, slotted screws and short code mark visible.
+I use the same galleon and block letters here as on [andrewwilkinson.io](https://andrewwilkinson.io/). The gold full stop comes from my homepage. The byline is JetBrains Mono Medium, outlined so GitHub can draw it without fetching a font.
 
-Set the lowercase name in Geist at weight 860, tight enough to sit over the open blade. The phone version folds the blade away and leaves the title above the other tools. Keep test results next to their limitations in the evaluation section.
+The [wide cover](docs/img/astack-voyage.svg) puts the ship alongside the name. The [phone cover](docs/img/astack-voyage-mobile.svg) moves it below. Keep the masthead and keel in frame through the four pixels of movement. With reduced motion enabled, the ship stays still.
 
-Edit the [wide SVG](docs/img/pocket-tools.svg) and [phone SVG](docs/img/pocket-tools-mobile.svg) together. Lettering is outlined so the artwork loads without external fonts. Check both GitHub themes at 390 and 1440 px.
+Both SVGs stand alone. To refresh them from the site, use the paths from `blockType("astack.")` in `agent-site/site/block-type.ts` and `shipSvg()` in `agent-site/site/iso.ts`. The water uses the dusk palette. Check the rendered README in both GitHub themes at 390 and 1440 px.

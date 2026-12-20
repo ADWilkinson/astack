@@ -1,7 +1,7 @@
 <h1>
 <picture>
-  <source media="(max-width: 600px)" srcset="docs/img/pocket-tools-mobile.svg">
-  <img src="docs/img/pocket-tools.svg" width="100%" alt="astack">
+  <source media="(max-width: 600px)" srcset="docs/img/astack-voyage-mobile.svg">
+  <img src="docs/img/astack-voyage.svg" width="100%" alt="astack by Andrew Wilkinson">
 </picture>
 </h1>
 
