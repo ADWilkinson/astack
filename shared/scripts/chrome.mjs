@@ -66,7 +66,10 @@ export async function launch({ name, exitCode = 1, flags = [] }) {
 }
 
 async function start(path, name, flags) {
-  const profile = mkdtempSync(join(tmpdir(), `${name}-profile-`));
+  const profile = mkdtempSync(join(tmpdir(), `${name}-`));
+  // On Linux Chrome drops folders in the temp directory that a killed browser leaves behind, so they go in the profile.
+  // One holds its lock, a socket, whose whole path has to fit in 108 bytes.
+  const env = process.platform === "linux" && profile.length < 60 ? { ...process.env, TMPDIR: profile } : process.env;
   const chrome = spawn(path, [
     // Without the mock keychain, macOS opens a "Keychain Not Found" dialog when HOME has no login keychain.
     "--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
@@ -76,7 +79,7 @@ async function start(path, name, flags) {
     ...(process.env.CI || process.getuid?.() === 0 ? ["--no-sandbox"] : []),
     ...(process.env.SHOOT_CHROME_FLAGS ?? "").split(/\s+/).filter(Boolean),
     "about:blank",
-  ], { stdio: ["ignore", "ignore", "pipe"], detached: !WINDOWS });
+  ], { env, stdio: ["ignore", "ignore", "pipe"], detached: !WINDOWS });
   let stderr = "";
   chrome.stderr.on("data", d => { stderr = (stderr + d).slice(-2000); });
   const ended = new Promise(r => { chrome.once("exit", r); chrome.once("error", r); });

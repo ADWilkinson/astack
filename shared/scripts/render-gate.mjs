@@ -211,7 +211,12 @@ const INSPECT = (card, tokens) => `(() => {
   for (const el of document.querySelectorAll(svg ? "*" : "body *")) if (hidden(el)) {
     el.style.setProperty("transition", "none", "important"); el.style.setProperty("visibility", "hidden", "important"); }
   const tokens = ${JSON.stringify(tokens)}.filter(c => CSS.supports("color", c)).map(rgba);
-  return { canvas, svg, text, clipped: clipped.slice(0, 8), truncated, cropped: cropped.slice(0, 8), paints, faces, tokens, rendered, seen: copy(),
+  // The face a page gets without asking for one. Linux paints another in its place, and no page is wrong for that.
+  const bare = document.documentElement.appendChild(document.createElementNS(document.documentElement.namespaceURI, svg ? "g" : "i"));
+  bare.style.setProperty("font-family", "initial", "important");
+  const standard = getComputedStyle(bare).fontFamily;
+  bare.remove();
+  return { canvas, svg, standard, text, clipped: clipped.slice(0, 8), truncated, cropped: cropped.slice(0, 8), paints, faces, tokens, rendered, seen: copy(),
     width: vw, height: document.documentElement.scrollHeight };
 })()`;
 
@@ -256,7 +261,7 @@ async function renderOne(browser, o, design, size) {
       const matchedGlyphs = matched.reduce((sum, f) => sum + f.glyphCount, 0);
       if (matchedGlyphs) painted.add(want);
       // A few glyphs from another face (an emoji, a missing symbol) is normal; most of the run is not.
-      if (glyphs && matchedGlyphs < glyphs * 0.5) {
+      if (glyphs && matchedGlyphs < glyphs * 0.5 && t.family !== page.standard) {
         const by = fonts.slice().sort((a, b) => b.glyphCount - a.glyphCount)[0]?.familyName ?? "another font";
         if (!fellBack.has(want)) fellBack.set(want, `${t.el} "${t.sample}" painted in ${by}`);
       }

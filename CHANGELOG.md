@@ -6,10 +6,10 @@ The scripts that drive a browser now share one helper, `chrome.mjs`, and an audi
 
 - On macOS, headless Chrome no longer opens "Keychain Not Found" dialogs when `HOME` has no login keychain.
 - `shoot` and `taste` end with an error when Chrome dies or a page does not finish loading within 20 seconds. They used to exit 0 with no output, or hang. Capturing one page takes about a second instead of twenty.
-- Stopping any browser script takes Chrome and its temporary profile with it.
+- Stopping any browser script takes Chrome and its temporary profile with it. On Linux, every run also left Chrome's own folders in `/tmp`; it no longer does.
 - `shoot` refuses arguments it cannot use, fails when `--click` matches nothing, compares every region with `--shift` rather than the first 80, and runs its phone checks on a page with no viewport tag, which it now reports.
 - `render-gate` finds text cut by a parent box, required copy that paints invisibly, and tokens written in `oklch()`. It opens `.svg` files. `--canvas` is new: use it for a card, slide or frame, so that text running past an edge fails.
-- `render-gate`, `shoot` and `pdf` no longer fail a page because an iframe in it returned 404, or because it has no favicon.
+- `render-gate`, `shoot` and `pdf` no longer fail a page because an iframe in it returned 404, or because it has no favicon. On Linux, `render-gate` no longer fails one for naming no font.
 - `taste` refuses an error page, and reports the face and colours that painted rather than the ones the stylesheet asked for.
 - `pdf` keeps the page images of other documents in the same folder, and judges text size and clipping by what prints.
 - `film` pads a short audio track instead of cutting the video to it.

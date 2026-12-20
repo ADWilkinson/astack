@@ -177,16 +177,18 @@ describe.skipIf(!chrome)("in a browser", () => {
       .clip{overflow:hidden;height:1px}.tip{position:absolute;top:200px;left:300px}
       .slides{overflow:hidden;width:300px;white-space:nowrap;font-size:20px}.slide{display:inline-block;width:300px}
       pre{width:200px;overflow-x:auto;font:20px "${face}"}.long{height:900px}`;
-    const [fine, icon] = await Promise.all([
+    const [fine, icon, unstyled] = await Promise.all([
       gate("fine.html", card(css, `<button class="btn" style="font:40px '${face}';color:#111;border:0">Buy now</button>
         <div class="clip"><span class="tip">Placed against the page, so nothing cuts it</span></div>
         <div class="slides"><span class="slide">First slide</span><span class="slide">Second slide</span></div>
         <pre>const line = "long enough that the code block scrolls sideways";</pre><div class="long"></div>`), "--size", "900x600", "--expect", "Buy now"),
       (async () => parsed(await run("launch", "render-gate.mjs", `${base}/`, "--out", "gate-http", "--json")).renders[0].findings)(),
+      gate("unstyled.html", "<!doctype html><h1>No face asked for</h1>", "--design", file("BRAND.md", `---\ntypography:\n  body: "${face}"\n---\n`)),
     ]);
     expect(fine.findings).toEqual([]);
-    // No favicon is not a failed request of the page.
+    // No favicon is not a failed request of the page, and a page that names no face cannot have lost it.
     expect(icon).toEqual([]);
+    expect(unstyled.findings.map((f: string) => f.replace(/"Times[^"]*"/, "the default"))).toEqual([`fonts: the default is not a face in ${resolve(temp, "BRAND.md")}: h1 "No face asked for"`]);
   }, 60000);
 
   test.concurrent("render-gate reads tokens in any colour syntax and checks an SVG file", async () => {

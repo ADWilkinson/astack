@@ -646,11 +646,13 @@ case "$GH_STANDIN" in signed-out) exit 1 ;; before-2.103) test $# = 2 || exit 1 
   }
   expect(runCLI(["install", "--agent", "cursor", "--skill", "ship"], f.runtime).code).toBe(0);
   newRelease(f);
+  // The installer runs on Node 20 and the scripts need 22, so --strict fails on 20.
+  const scriptsReady = Number(Bun.spawnSync([node, "-p", "process.versions.node"]).stdout.toString().split(".")[0]) >= 22;
   const doctor = (standin: string) => {
     const result = Bun.spawnSync([node, cli, "doctor", "--strict", "--json"], {
       cwd: f.project, env: { ...process.env, PATH: bin, CHROME_PATH: resolve(bin, "chrome"), HOME: f.home, GH_STANDIN: standin },
     });
-    expect(result.exitCode).toBe(0);
+    expect(result.exitCode).toBe(scriptsReady ? 0 : 1);
     expect(result.stderr.toString()).toBe("");
     expect(result.stdout.toString()).not.toContain("synthetic credential");
     return JSON.parse(result.stdout.toString());
@@ -659,7 +661,7 @@ case "$GH_STANDIN" in signed-out) exit 1 ;; before-2.103) test $# = 2 || exit 1 
   expect(doctor("signed-out").tools.gh.credentialFound).toBe(false);
   const report = doctor("");
   expect(report.tools).toMatchObject({
-    node: { version: expect.any(String), cli: true, scriptsReady: true },
+    node: { version: expect.any(String), cli: true, scriptsReady },
     chrome: { path: resolve(bin, "chrome") },
     gh: { path: resolve(bin, "gh"), credentialFound: true, scripts: ["pr-state.mjs"] },
     ffmpeg: { path: resolve(bin, "ffmpeg"), scripts: ["film.mjs", "fi.mjs"] },
