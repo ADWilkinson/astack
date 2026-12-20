@@ -1,12 +1,17 @@
-# astack
+<h1>
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/img/pocket-tools-mobile.svg">
+  <img src="docs/img/pocket-tools.svg" width="100%" alt="astack">
+</picture>
+</h1>
 
-[![npm](https://img.shields.io/npm/v/astack-skills?color=24563a&label=npm)](https://www.npmjs.com/package/astack-skills) [![check](https://github.com/ADWilkinson/astack/actions/workflows/check.yml/badge.svg)](https://github.com/ADWilkinson/astack/actions/workflows/check.yml) [![license](https://img.shields.io/npm/l/astack-skills?color=24563a)](LICENSE)
+[![npm](https://img.shields.io/npm/v/astack-skills?color=24563a&label=npm)](https://www.npmjs.com/package/astack-skills) [![check](https://github.com/ADWilkinson/astack/actions/workflows/check.yml/badge.svg)](https://github.com/ADWilkinson/astack/actions/workflows/check.yml)
 
-Thirteen skills that teach Claude Code, Codex and Grok Build (formerly Cursor) to design, test and ship. Eleven carry small scripts, so the agent can check its own work.
+I use these thirteen skills with Claude Code, Codex and Grok Build (formerly Cursor). Eleven come with scripts so the agent can check its work.
 
 Agents are very good at saying "done". They're less good at checking the mobile layout, noticing the event never fired, or spotting that production is still serving yesterday's build. And left alone, everything they design ends up purple, glassy and three cards wide.
 
-I got tired of typing the same follow-ups, so I wrote them down once and gave the agent the tools to check its own work. **astack makes done mean live, measured and not slop.**
+I got tired of typing the same follow-ups, so I wrote them down once.
 
 I'm Andrew ([@andrewwilkinson](https://x.com/andrewwilkinson)). Product engineer in London, eight years deep in crypto, founded Galleon, and keeper of a GitHub that is mostly a graveyard of side projects I'm proud of. These are the skills I use every day, with Claude and Codex doing most of the typing: at work on [Peer](https://peer.xyz), across [my open source repos](https://github.com/ADWilkinson), and in the agents I run myself, from self-hosted agent infrastructure to an agentic Slack bot. Cleaned up so anyone can use them.
 
@@ -114,14 +119,6 @@ Most skill packs tell the model to be thorough. These come with small scripts so
 
 In October 2026, on astack 0.3.0, I gave the same model the same six tasks twice, once with astack and once without. A separate agent scored both blind, against rubrics I wrote.
 
-<picture>
-  <source media="(max-width: 600px)" srcset="docs/img/paired-scores-mobile.svg">
-  <img src="docs/img/paired-scores.svg" width="800" alt="Scores out of 20, without and with astack. Rebrand 14 to 20, analytics 14 to 19, launch 16 to 20, signup 17 to 20, page cleanup 18 to 20 and release verification 18 in both runs.">
-</picture>
-
-<details>
-<summary>Scores by task</summary>
-
 | Task | With astack | Without |
 | --- | ---: | ---: |
 | Rebrand a generic landing page | 20 | 14 |
@@ -130,8 +127,6 @@ In October 2026, on astack 0.3.0, I gave the same model the same six tasks twice
 | QA and fix a signup flow | 20 | 17 |
 | Deslop a landing page | 20 | 18 |
 | Check an "it's shipped" claim | 18 | 18 |
-
-</details>
 
 Without it, the agent kept an unverified "Trusted by 10,000+ freelancers" on the page, let checkout count an order twice and launched with no idea where the traffic would come from. One run each and a same-family judge, so treat a two-point gap as noise and the bigger ones as a signal, not a benchmark. It also missed something: both brand results landed on the warm cream, serif and terracotta look that's everywhere right now, so the design skill now catches that too. The [case study](docs/case-study-pawpath.md) shows both. Full setup and raw scores are in [evals](evals/RESULTS.md).
 
