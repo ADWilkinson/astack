@@ -20,7 +20,7 @@ if (!argv.length || argv.includes("--help") || argv.includes("-h")) { process.st
 const json = argv.includes("--json");
 const urls = argv.filter(a => !a.startsWith("--"));
 const UA = "Mozilla/5.0 (compatible; page-audit/1; +https://github.com/ADWilkinson/astack)";
-const CRAWLERS = ["Googlebot", "Bingbot", "OAI-SearchBot", "ChatGPT-User", "GPTBot", "ClaudeBot", "Claude-SearchBot", "PerplexityBot", "Google-Extended", "Applebot-Extended"];
+const CRAWLERS = ["Googlebot", "Bingbot", "OAI-SearchBot", "ChatGPT-User", "GPTBot", "ClaudeBot", "Claude-SearchBot", "Claude-User", "PerplexityBot", "Google-Extended", "Applebot-Extended"];
 
 async function fetchChain(url, method = "GET") {
   const chain = [];

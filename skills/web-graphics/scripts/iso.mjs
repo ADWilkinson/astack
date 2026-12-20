@@ -10,7 +10,7 @@ Usage:
   node iso.mjs scene.json [-o out.svg]
   node iso.mjs --example        Print an example scene
 
-Projection (2:1 isometric, 30deg):
+Projection (true isometric, 30deg):
   sx = (x - y) * cos30 * unit      sy = (x + y) * sin30 * unit - z * unit
 Ground lines slope ±0.577, verticals stay vertical, +x runs down-right,
 +y runs down-left, +z is up.

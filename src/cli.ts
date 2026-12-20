@@ -60,7 +60,8 @@ Options:
 
 Project destinations are .claude/skills, .agents/skills and .cursor/skills.
 Global scope uses those paths under the user's home. The all target installs
-for Claude and Codex. Cursor also reads those folders.
+for Claude and Codex. The Grok Build desktop app (formerly Cursor) also
+reads those folders.
 
 Install skips matching skills and requires --force to replace differing
 folders. Update uses the receipt to replace unmodified copies and requires
@@ -458,14 +459,14 @@ function doctor(options: Options, release: Release, sources: Source[], runtime: 
     NO_PROXY: "", no_proxy: "", GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", GH_NO_EXTENSION_UPDATE_NOTIFIER: "1",
   } };
   const major = Number(process.versions.node.split(".")[0]);
-  const browserScripts = ["shoot.mjs", "render-gate.mjs", "film.mjs", "pdf.mjs", "taste.mjs"];
+  const browserScripts = ["shoot.mjs", "render-gate.mjs", "film.mjs", "pdf.mjs", "taste.mjs", "fi.mjs"];
   const tools = {
     node: { version: process.versions.node, cli: major >= 20, scriptsReady: major >= 22,
       scripts: [...browserScripts, "pr-state.mjs", "verify-live.mjs", "page-audit.mjs", "slop-scan.mjs", "iso.mjs", "modern-web.mjs", "fix-history.mjs"] },
     chrome: { path: chrome, scripts: browserScripts },
     gh: { path: gh,
       credentialFound: !!gh && spawnSync(gh, ["auth", "token", "--no-refresh"], ghOptions).status === 0, scripts: ["pr-state.mjs"] },
-    ffmpeg: { path: onPath("ffmpeg"), scripts: ["film.mjs"] },
+    ffmpeg: { path: onPath("ffmpeg"), scripts: ["film.mjs", "fi.mjs"] },
     npm: { path: onPath("npm"), scripts: ["modern-web.mjs"] },
     git: { path: onPath("git"), scripts: ["pr-state.mjs", "fix-history.mjs"] },
   };

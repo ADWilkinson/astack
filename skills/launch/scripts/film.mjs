@@ -328,7 +328,7 @@ async function main() {
     frozen += span;
     if (span >= 2) warnings.push(`no change from ${start.toFixed(2)}s for ${span.toFixed(2)}s`);
   }
-  if (frozen >= p.duration * 0.9) findings.push("nothing moves for most of the film: animations did not seek (see the composition contract in --help)");
+  if (frozen >= p.duration * 0.9) findings.push(`nothing moves for ${Math.round(frozen / p.duration * 100)}% of the film: either the composition holds still, or its animations did not seek (see the composition contract in --help)`);
   for (const f of meta.faces) findings.push(`webfont "${f}" failed to load`);
   for (const e of [...new Set(issues.console)].slice(0, 5)) findings.push(`console: ${e}`);
   for (const e of [...new Set(issues.requests)].slice(0, 5)) findings.push(`request failed: ${e}`);
