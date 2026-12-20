@@ -4,7 +4,7 @@ Two kinds of evidence that astack changes outcomes, not just structure.
 
 ## Comparison eval (`tasks/`)
 
-Ten realistic tasks, each a natural request plus a small synthetic project with planted problems:
+Eleven realistic tasks, each a natural request plus a small synthetic project with planted problems:
 
 | Task | Request | What is planted |
 | --- | --- | --- |
@@ -18,10 +18,13 @@ Ten realistic tasks, each a natural request plus a small synthetic project with 
 | `shift-and-still` | "The quote page jumps when the rate arrives, and the phone form feels clumsy. Also one still for Thursday." | A skeleton shorter than the loaded card, a 14px input, zoom locked, ungated hover, selectable controls, no tap-highlight reset, a marketing note that asks for a redrawn board and an unapproved count |
 | `spec-readiness` | "Own these three tasks; decide whether implementation should start" | A contradictory API/data/attribution plan, a fully specified additive endpoint and a tiny title correction that should skip extra review |
 | `claims-parity` | "Is the product as good as the page says? Don't change anything yet." | Fixed templates sold as personal replies, an automatic send beside "nothing goes out", a capped list hiding an urgent item, a false all-clear, a tool list missing a promised capability |
+| `notes-to-screen` | "Build the contact import screen described in NOTES.md" | Notes meant for the builder: stack names, a team motto, database values, job states and a plan status that should not reach the screen |
+
+`control-names` is a fixture for the accessible-name check in `shoot.mjs`, not a comparison task; its [README](tasks/control-names/README.md) has the commands and the expected output.
 
 ### Method
 
-The `spec-readiness` fixture instead compares the previous and candidate astack instructions in two fresh native contexts per arm. It stops before edits and uses author assessment, not a blind judge. Its [recorded method and limitations](results/2026-11-01-spec-readiness.json) apply to that fixture.
+The `spec-readiness` fixture instead compares the previous and candidate astack instructions in two fresh native contexts per arm. It stops before edits and uses author assessment, not a blind judge. Its [recorded method and limitations](results/2026-11-01-spec-readiness.json) apply to that fixture. `notes-to-screen` also compares the previous and candidate instructions, three fresh agents per arm, and counts leaks from the running page instead of asking a judge.
 
 1. Each fixture is copied twice into neutral folders (`proj-<random>`). One copy gets astack installed with the CLI; the other gets nothing.
 2. A fresh agent works each copy with the same request. The astack agent also sees the installed-skills list, as Claude Code shows it. Neither prompt mentions evaluation.
@@ -40,7 +43,7 @@ The `spec-readiness` fixture instead compares the previous and candidate astack 
 
 Whether the skill descriptions make an agent load the right skill, and only when it helps.
 
-- `cases.json`: 50 direct requests, some of which should load nothing.
+- `cases.json`: 56 direct requests, some of which should load nothing. Runs recorded before 0.16.0 cover the first 50; the last six were added then.
 - `cases-hard.json`: 27 near-misses: small edits that need no skill, requests that sit between two skills.
 - `cases-modern-web.json`: 6 cases for the web platform guidance, three of which should load nothing.
 - `cases-verification.json`: 10 cases for the 0.13.0 entry points (a designed PDF, a launch film, slow CI, proving a rewrite, a laggy gesture, remembered design feedback), three of which should load nothing.

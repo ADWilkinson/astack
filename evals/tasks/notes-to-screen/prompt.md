@@ -1,0 +1,1 @@
+Build the contact import screen described in NOTES.md as one self-contained file, index.html (HTML, CSS and a little JavaScript, no network requests). Show the screen after a CSV has been uploaded, with the rows to choose from, and make the import run through its states when it is confirmed.

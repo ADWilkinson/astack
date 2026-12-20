@@ -1,5 +1,23 @@
 # Results
 
+## Builder's notes on the screen, 19 December 2026
+
+[Request](tasks/notes-to-screen/prompt.md), [notes](tasks/notes-to-screen/fixture/NOTES.md), [rubric](tasks/notes-to-screen/rubric.md). Six fresh Claude Sonnet 5.5 agents built the same contact import screen, three following `web-design` as released in 0.16.7 and three following the new version. Each page was then run in headless Chrome: untick every row, tick one, press Import, and collect the visible text until the job ended.
+
+| Leak | 0.16.7 | New |
+| --- | --- | --- |
+| Job states shown raw ("Queued", "Processing") | 2 of 3 | 0 of 3 |
+| Database values shown raw ("Known", "Unknown") | 1 of 3 | 0 of 3 |
+| Stack names, "mobile-first", team motto, plan status, instruction as a button label | 0 of 3 | 0 of 3 |
+
+The new builds said "Waiting" or "Waiting to start", then "Adding contacts" or "Importing". One old build also said "Waiting for a free worker". The third old build has the raw states in its source but nobody could reach them: an inverted condition hid its Import button, a fault neither version of the skill addresses.
+
+Three runs per arm on one model and one task, scored by the author. It shows the new rows changing the wording they were written for. The other planted leaks never appeared in either arm, so this says nothing about whether the rest of the new text is needed.
+
+## Shared verification reference, 15 December 2026 (0.16.6)
+
+Three runs of each version on one synthetic bug request. With the new text all three named the evidence that would prove the fix and captured the fault before changing anything. With the old text none did both. A small sample on one model, and the transcripts are not in this repository.
+
 ## Verification, CI, films and documents routing, 17 November 2026
 
 Ten new cases in [`routing/cases-verification.json`](routing/cases-verification.json) cover the 0.13.0 entry points: a designed PDF, a launch film, slow CI, proving a rewrite, a laggy gesture, remembered design feedback, and three requests that should load nothing. A fresh agent saw only skill names and descriptions and chose skills for all 93 cases across the four sets. Runs are in [`results/routing-2026-11-17`](results/routing-2026-11-17).
