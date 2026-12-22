@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.0
 
 The scripts that drive a browser now share one helper, `chrome.mjs`, and an audit of all of them turned up checks that passed broken work, failed sound work or never ended.
 
