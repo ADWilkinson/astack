@@ -86,7 +86,7 @@ node <skill-dir>/scripts/render-gate.mjs http://localhost:3000/page --size 390x8
 
 It fails on a brand face that silently fell back, supplied copy that changed, text clipped by its box or cropped by the canvas, and painted colours or faces outside the tokens. Exit 2 means it could not check, which is not a pass.
 
-Fix the worst problem, re-shoot, repeat. Compare against references at the same width and state. Two or three full loops is normal for new work.
+Fix the worst problem, re-shoot, repeat. Compare against references at the same width and state. Stop when a full pass finds nothing worth fixing.
 
 For new pages, redesigns and anything public, finish with a verdict from the [review rubric](references/review-rubric.md): three gates, six areas scored 1 to 5 with evidence, ship / fix / rework. When an independent agent is available, it scores from its own renders, not yours.
 
