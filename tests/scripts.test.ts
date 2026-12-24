@@ -265,7 +265,7 @@ test("every script that starts Chrome passes it the mock keychain flag", async (
   }));
 }, 30000);
 
-test.skipIf(!chrome)("shoot captures both themes and flags overflow, stranded words and small tap targets", async () => {
+test.concurrent.skipIf(!chrome)("shoot captures both themes and flags overflow, stranded words and small tap targets", async () => {
   const page = resolve(temp, "page.html");
   writeFileSync(page, `<!doctype html><meta name="viewport" content="width=device-width">
     <style>body{margin:0;font:16px/1.4 sans-serif} h1{width:300px;font-size:32px} .wide{width:900px;height:10px;background:red}</style>
@@ -289,7 +289,7 @@ test.skipIf(!chrome)("shoot captures both themes and flags overflow, stranded wo
   expect(`${dead.out}\n${dead.err}`).toMatch(/navigation failed|ERR_CONNECTION|ECONNREFUSED|Chrome exited/);
 }, 150000);
 
-test.skipIf(!chrome)("shoot fails a known layout shift and passes a matched pair", async () => {
+test.concurrent.skipIf(!chrome)("shoot fails a known layout shift and passes a matched pair", async () => {
   const fixture = resolve(root, "evals/tasks/shift-and-still/fixture");
   const badRun = await node([script("web-design", "shoot.mjs"), resolve(fixture, "loading.html"), "--shift", resolve(fixture, "index.html"),
     "--widths", "390", "--themes", "light", "--out", resolve(temp, "shift-bad"), "--json"]);
@@ -344,7 +344,7 @@ test.skipIf(!chrome)("shoot fails a known layout shift and passes a matched pair
   expect(unmarked.code).not.toBe(0);
 }, 150000);
 
-test.skipIf(!chrome)("fi passes the bundled sticker set and names what is wrong with a broken one", async () => {
+test.concurrent.skipIf(!chrome)("fi passes the bundled sticker set and names what is wrong with a broken one", async () => {
   const kit = resolve(root, "skills/web-graphics/kit");
   const ok = await node([script("web-graphics", "fi.mjs"), "check", resolve(kit, "icons.ts"), "coins", "padlock"]);
   if (ok.code !== 0) throw new Error(`fi check failed (${ok.code}): ${ok.err}\n${ok.out}`);
@@ -379,7 +379,7 @@ test("render-gate and film refuse bad arguments with exit 2, never a pass", asyn
   expect(r.err).toContain("no colour or font tokens");
 });
 
-test.skipIf(!chrome)("render-gate fails fallen-back fonts, changed copy, clipping and off-token colours, and passes a clean card", async () => {
+test.concurrent.skipIf(!chrome)("render-gate fails fallen-back fonts, changed copy, clipping and off-token colours, and passes a clean card", async () => {
   // Linux runners ship Liberation Sans instead of Arial, and the gate rightly calls that a fallback.
   const face = process.platform === "linux" ? "Liberation Sans" : "Arial";
   writeFileSync(resolve(temp, "DESIGN.md"), `---\ncolors:\n  bg: "#F6F8FA"\n  ink: "#0E1726"\n  accent: "#2457D6"\ntypography:\n  display: "Astack Missing Face, serif"\n  text: \"${face}, sans-serif\"\n---\n# Fixture\n`);
@@ -416,7 +416,7 @@ test.skipIf(!chrome)("render-gate fails fallen-back fonts, changed copy, clippin
   expect(clamped.out).toContain("required copy is truncated");
 }, 120000);
 
-test.skipIf(!chrome || !ffmpeg)("film renders a seekable composition and fails black openings and clock-driven motion", async () => {
+test.concurrent.skipIf(!chrome || !ffmpeg)("film renders a seekable composition and fails black openings and clock-driven motion", async () => {
   writeFileSync(resolve(temp, "film.html"), `<!doctype html><html data-duration="1"><style>body{margin:0;background:#F6F8FA;font:600 48px Arial,sans-serif;color:#0E1726}
     h1{margin:40px;animation:in .4s both}.bar{position:absolute;left:0;bottom:0;height:12px;background:#2457D6;animation:grow 1s linear both}
     @keyframes in{from{opacity:.5;transform:translateY(20px)}}@keyframes grow{from{width:0}to{width:100%}}</style><h1>Rates you can see</h1><div class="bar"></div></html>`);
@@ -441,7 +441,7 @@ test.skipIf(!chrome || !ffmpeg)("film renders a seekable composition and fails b
   expect(still.out).toContain("nothing moves");
 }, 180000);
 
-test.skipIf(!chrome)("taste weights the ground, ink, type scale and motion a page really uses", async () => {
+test.concurrent.skipIf(!chrome)("taste weights the ground, ink, type scale and motion a page really uses", async () => {
   const page = resolve(temp, "taste.html");
   writeFileSync(page, `<!doctype html><meta name="viewport" content="width=device-width"><style>
     :root{--ground:#0b0b0c;--accent:#ff5a1f}
