@@ -2,7 +2,7 @@
 
 ## What it does
 
-Reads the threads, issues, PRs, git history, live product and analytics that change a task, and reconciles them into a brief of under 20 lines.
+Reads the threads, issues, PRs, git history, live product and analytics that change a task, and reconciles them into a short brief holding only what changes the next step.
 
 ## When to reach for it
 

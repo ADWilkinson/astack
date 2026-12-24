@@ -53,7 +53,7 @@ Then settle each one, cheapest first:
 
 ## 4. Verify the hardening
 
-Run the full suite twice to catch new flakes. Property tests need a fixed seed in CI and a printed seed on failure. For a rewrite that follows, the tests written here become the differential baseline (see [verification](references/verification.md)).
+Run the full suite once at the end. Repeat only the new tests that depend on timing, concurrency or generated input, which is where a new flake would come from. Property tests need a fixed seed in CI and a printed seed on failure. For a rewrite that follows, the tests written here become the differential baseline (see [verification](references/verification.md)).
 
 ## Finish
 
