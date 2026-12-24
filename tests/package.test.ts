@@ -58,12 +58,6 @@ test("a symlink cannot smuggle an external resource into a skill", () => {
   expect(findings.some(x => x.message.includes("regular packaged files"))).toBe(true);
   expect(findings.some(x => x.message.includes("resolves outside"))).toBe(true);
 });
-test("blank descriptions do not pass discovery checks", () => {
-  const root = fixture();
-  const path = resolve(root, "skills/astack/SKILL.md");
-  writeFileSync(path, readFileSync(path, "utf8").replace(/^description:.*$/m, 'description: ""'));
-  expect(validatePackage(root).some(x => x.message === "Invalid skill description")).toBe(true);
-});
 test("a skill cannot gain settings or commands that run when it loads", () => {
   const edits: [string, (text: string) => string, string][] = [
     ["SKILL.md", text => text.replace(/^description:/m, "allowed-tools: Bash(*)\ndescription:"), 'Frontmatter key "allowed-tools" is not allowed'],

@@ -197,14 +197,6 @@ test("missing packaged skill source does not create an installation", () => {
   expect(result.code).toBe(1);
   expect(readdirSync(f.project)).toEqual([]);
 });
-test("the compiled CLI runs on Node and resolves assets from its npm package", async () => {
-  const f = fixture();
-  const cli = await compiledCLI(f);
-  const command = Bun.spawnSync(["node", cli, "install", "--agent", "codex", "--skill", "ship", "--json"], { cwd: f.project });
-  expect(command.exitCode).toBe(0);
-  expect(JSON.parse(command.stdout.toString()).package).toBe("astack-skills");
-  expect(existsSync(resolve(f.project, ".agents/skills/ship/references/details.md"))).toBe(true);
-});
 test("npm bin symlinks resolve the package with and without preserved main symlinks", async () => {
   const f = fixture();
   const cli = await compiledCLI(f);

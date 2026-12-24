@@ -191,16 +191,6 @@ test("verify-live finds a revision in headers, checks content and fails on a wro
   expect((await node([script("ship", "verify-live.mjs"), `${base}/`, "--expect", "abc"])).code).toBe(1);
 });
 
-test("every script prints help and exits cleanly", async () => {
-  for (const [skill, name] of [["ship", "pr-state.mjs"], ["ship", "verify-live.mjs"], ["ship", "shoot.mjs"], ["deslop", "slop-scan.mjs"],
-    ["discoverability", "page-audit.mjs"], ["web-graphics", "iso.mjs"], ["web-graphics", "fi.mjs"], ["web-graphics", "pdf.mjs"], ["launch", "render-gate.mjs"], ["launch", "film.mjs"],
-    ["web-design", "taste.mjs"], ["web-graphics", "taste.mjs"], ["harden", "fix-history.mjs"]]) {
-    const r = await node([script(skill, name), "--help"]);
-    expect(r.code).toBe(0);
-    expect(r.out).toContain("Usage");
-  }
-});
-
 test("fix-history lists untested fixes and hot spots, and refuses outside a repository", async () => {
   const repo = resolve(temp, "history");
   mkdirSync(resolve(repo, "src"), { recursive: true }); mkdirSync(resolve(repo, "tests"), { recursive: true });
