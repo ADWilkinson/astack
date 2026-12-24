@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `web-design` names one more tell: a coloured tab or notch sticking out of a card's top edge. From birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb).
+
 ## 0.17.0
 
 The scripts that drive a browser now share one helper, `chrome.mjs`, and an audit of all of them turned up checks that passed broken work, failed sound work or never ended.

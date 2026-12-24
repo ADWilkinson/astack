@@ -54,6 +54,7 @@ Late-2026 tells, with one example each. Ayush Soni named the cluster in public (
 | hero-template | Centred headline, subline, two buttons (primary + "Learn more"), screenshot below | Lead with the product doing its job: the real rate table, the real map, the real output. Left-aligned is fine. |
 | icon-circle-grid | Three columns of icon-in-circle, bold title, two-line description | Show the features working, or a list that compares, or a single strong claim with proof. |
 | card-soup | Every section in a rounded card with border and shadow; cards nested in cards | Use cards only for independent objects. Group with space and type. |
+| card-tab | A coloured tab or notch sticking out of each card's top edge to label it | A heading inside the card, or no card. |
 | section-rhythm | Every section: eyebrow, H2, paragraph, grid, repeat | Vary the rhythm by content: a table, a full-bleed image, a quote, a dense list. |
 | caps-eyebrow | Small all-caps label above every heading ("FEATURES", "HOW IT WORKS") | Delete it. If the heading needs a label, the heading is wrong. |
 | hero-metric | Big "10x faster", "99.9%", "$2M+" stats strip | Only real numbers with a source and date. Otherwise remove. |
@@ -97,7 +98,7 @@ Late-2026 tells, with one example each. Ayush Soni named the cluster in public (
 
 ## Copy in UI
 
-The last three rows draw on birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb).
+The last three rows here and `card-tab` under Composition draw on birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb).
 
 | Pattern | Looks like | Instead |
 | --- | --- | --- |
