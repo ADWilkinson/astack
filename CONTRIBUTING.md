@@ -24,7 +24,7 @@ For a PR:
 
 The routing and task evals need a model and a judge, so they are not in the gate. Run them for any change to how a skill behaves.
 
-`bun test` runs the full optional suite, including the installer edge cases and the Chrome and ffmpeg script tests. For new behaviour, add smoke, contract or eval coverage rather than a unit test.
+`bun run test` runs the full optional suite, including the installer edge cases and the Chrome and ffmpeg script tests. For new behaviour, add smoke, contract or eval coverage rather than a unit test.
 
 Keep PRs to one idea. New skills need a real use case that a capable model gets wrong without them; see [SCOPE.md](SCOPE.md).
 

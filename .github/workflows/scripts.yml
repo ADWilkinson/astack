@@ -25,10 +25,27 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
+      # A test whose tool is missing skips itself, so make sure Chrome is here. The film job runs the tests left out.
+      - run: google-chrome --version
+      - run: bun test --parallel --timeout 60000 --path-ignore-patterns tests/film.test.ts
+  # Only these need ffmpeg, which takes longer to install than they take to run.
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
-      # A test whose tool is missing skips itself, so make sure neither is.
       - run: google-chrome --version && ffmpeg -version | head -1
-      - run: bun test --parallel --timeout 60000
+      - run: bun test --timeout 60000 tests/film.test.ts
   # package.json promises Node 20 for the installer; the scripts it installs need 22.
   installer-on-node-20:
     runs-on: ubuntu-latest

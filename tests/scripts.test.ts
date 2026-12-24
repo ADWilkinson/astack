@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, resolve } from "node:path";
-import { chrome, ffmpeg, node as run, parsed, root, script } from "./helpers";
+import { chrome, node as run, parsed, root, script } from "./helpers";
 
 const temp = mkdtempSync(resolve(tmpdir(), "astack-scripts-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -415,31 +415,6 @@ test.concurrent.skipIf(!chrome)("render-gate fails fallen-back fonts, changed co
   expect(clamped.code).toBe(1);
   expect(clamped.out).toContain("required copy is truncated");
 }, 120000);
-
-test.concurrent.skipIf(!chrome || !ffmpeg)("film renders a seekable composition and fails black openings and clock-driven motion", async () => {
-  writeFileSync(resolve(temp, "film.html"), `<!doctype html><html data-duration="1"><style>body{margin:0;background:#F6F8FA;font:600 48px Arial,sans-serif;color:#0E1726}
-    h1{margin:40px;animation:in .4s both}.bar{position:absolute;left:0;bottom:0;height:12px;background:#2457D6;animation:grow 1s linear both}
-    @keyframes in{from{opacity:.5;transform:translateY(20px)}}@keyframes grow{from{width:0}to{width:100%}}</style><h1>Rates you can see</h1><div class="bar"></div></html>`);
-  const ok = await node([script("launch", "film.mjs"), "film.html", "--size", "640x360", "--fps", "12", "--out", resolve(temp, "film.mp4"),
-    "--poster", resolve(temp, "poster.png"), "--json"]);
-  if (ok.code !== 0) throw new Error(`film failed (${ok.code}): ${ok.err}\n${ok.out}`);
-  const report = parsed(ok);
-  expect([report.width, report.height, report.frames, report.duration]).toEqual([640, 360, 12, 1]);
-  expect(readFileSync(resolve(temp, "poster.png")).subarray(1, 4).toString()).toBe("PNG");
-  writeFileSync(resolve(temp, "black.html"), `<!doctype html><html data-duration="1"><style>body{margin:0;background:#000}h1{color:#fff;animation:in .2s .8s both}@keyframes in{from{opacity:0}}</style><h1>late</h1></html>`);
-  const black = await node([script("launch", "film.mjs"), "black.html", "--size", "640x360", "--fps", "12", "--out", resolve(temp, "black.mp4")]);
-  expect(black.code).toBe(1);
-  expect(black.out).toContain("opens on black");
-  writeFileSync(resolve(temp, "clock.html"), `<!doctype html><style>body{margin:0;background:#fff;font:48px Arial}</style><h1 id=h>0</h1><script>let n=0;setInterval(()=>h.textContent=++n,30)</script>`);
-  const clock = await node([script("launch", "film.mjs"), "clock.html", "--size", "640x360", "--fps", "12", "--duration", "1", "--out", resolve(temp, "clock.mp4")]);
-  expect(clock.code).toBe(1);
-  expect(clock.out).toContain("not deterministic");
-  expect((await node([script("launch", "film.mjs"), "clock.html", "--size", "640x360", "--out", resolve(temp, "x.mp4")])).code).toBe(2);
-  writeFileSync(resolve(temp, "still.html"), `<!doctype html><style>body{margin:0;background:#F6F8FA;font:48px Arial}</style><h1>Nothing moves here</h1>`);
-  const still = await node([script("launch", "film.mjs"), "still.html", "--size", "640x360", "--fps", "12", "--duration", "1.5", "--out", resolve(temp, "still.mp4")]);
-  expect(still.code).toBe(1);
-  expect(still.out).toContain("nothing moves");
-}, 180000);
 
 test.concurrent.skipIf(!chrome)("taste weights the ground, ink, type scale and motion a page really uses", async () => {
   const page = resolve(temp, "taste.html");
