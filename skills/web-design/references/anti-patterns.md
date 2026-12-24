@@ -94,12 +94,11 @@ Late-2026 tells, with one example each. Ayush Soni named the cluster in public (
 | fade-up-everything | Every section fades and slides up on scroll | One authored moment where motion explains something. |
 | hover-scale | Cards grow on hover | A clear hover state (colour, underline, shadow change) that does not move layout. |
 | decorative-pulse | Pulsing dots, bouncing arrows, marquees | Static, unless it reflects real live state. |
-| fake-telemetry | A live dot, uptime figure or sparkline that reads no real data | Wire it to the real value or remove it. Animate only while work is in progress. |
 | bounce-ease | Overshoot springs on business UI | An ease-out with no overshoot. |
 
 ## Copy in UI
 
-The last four rows, `card-tab` and `fake-telemetry` draw on birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb).
+The last three rows here and `card-tab` under Composition draw on birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb).
 
 | Pattern | Looks like | Instead |
 | --- | --- | --- |
@@ -110,7 +109,6 @@ The last four rows, `card-tab` and `fake-telemetry` draw on birep's [LLM UI Smel
 | context-leak | The brief, the prompt or the stack shown to the person using it: "Built with Next.js", "Mobile-first layout", a line lifted from the client's notes | Read every string as the person on that screen. Keep a technical fact only when it changes what they do, such as a privacy promise. |
 | system-voice | The server's state, a field name or an enum value as the label: "Not processed yet", "relation: known", `PENDING_REVIEW` | What the person can expect or do, in their words: "Ready in about a minute", "People you know", "We're checking it". |
 | perpetual-badge | `ACTIVE`, `VERIFIED` or `SYNCED` on something that is never anything else | Show a status when it differs from normal or needs attention: `Sync failed`, `Syncing 3 of 12`. The normal state needs no badge. |
-| instruction-disabled | A disabled button labelled with what to do first: [Select items to import] | Keep the action as the label ([Import]) and say what is missing beside it. |
 
 ## Sets and assets
 

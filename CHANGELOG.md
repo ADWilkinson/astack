@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `web-design` names one more tell: a coloured tab or notch sticking out of a card's top edge. From birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb).
+
 ## 0.17.0
 
 The scripts that drive a browser now share one helper, `chrome.mjs`, and an audit of all of them turned up checks that passed broken work, failed sound work or never ended.
@@ -33,7 +37,7 @@ The installer:
 
 The skills:
 
-- `web-design` and `deslop` cover three more tells: text from the brief or the stack shown to the person using the screen, the server's own words as labels, and a badge that never changes. `slop-scan` flags the common cases as `context-leak`, `perpetual-badge` and `slash-eyebrow`. They draw on birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb). In six builds of one screen, raw job states reached the page in two of three with the old text and none of three with the new: a small sample, on one model. Three smaller rows from the same gist: a disabled button labelled with an instruction, live indicators that read no data, and tabs sticking out of cards.
+- `web-design` and `deslop` cover three more tells: text from the brief or the stack shown to the person using the screen, the server's own words as labels, and a badge that never changes. `slop-scan` flags the common cases as `context-leak`, `perpetual-badge` and `slash-eyebrow`. They draw on birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb). In six builds of one screen, raw job states reached the page in two of three with the old text and none of three with the new: a small sample, on one model.
 - `discoverability` tells crawlers apart from `robots.txt` tokens, and points at Search Console's report and opt-out for AI answers.
 - `ship` reads every unresolved review thread whatever its age. Its CI recipe no longer cancels runs on `main`.
 - `harden` runs the full suite once at the end and repeats only the new tests that depend on timing, concurrency or generated input. It used to ask for two full runs. Given one synthetic task, three of three answers planned two full runs with the old text and one with the new: a small sample, on one model.
