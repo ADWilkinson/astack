@@ -82,35 +82,46 @@ afterAll(() => { for (const home of homes) rmSync(home, { recursive: true, force
 const AS = "-c user.name=Model -c user.email=model@example.com";
 const EDIT = `echo 'Measure the pipeline first.' >> skills/ship/SKILL.md
 printf '# Changelog\\n\\n## 0.0.2\\n\\nText.\\n' > CHANGELOG.md
-printf '{"name":"astack-skills","version":"0.0.2","scripts":{"check":"true"}}' > package.json
+sed 's/0\\.0\\.1/0.0.2/' package.json > package.next && mv package.next package.json
 echo 'RELEASE: Measure before changing.' > "$STATE/decision.md"`;
 const PASS = `echo PASS > "$STATE/verdict.md"`;
 
-async function pipeline({ writer = EDIT, reviewer = PASS, history = `{"v0.0.1":{}}`, env = {}, runs = 1 }: { writer?: string; reviewer?: string; history?: string; env?: Record<string, string>; runs?: number }) {
+// A clone with its own origin, and stand-ins for npm and gh.
+function workshop({ writer = EDIT, reviewer = PASS, history = `{"v0.0.1":{}}`, env = {}, npm, gh }: { writer?: string; reviewer?: string; history?: string; env?: Record<string, string>; npm: string; gh: string }) {
   const home = mkdtempSync(resolve(tmpdir(), "astack-pipeline-")), clone = resolve(home, "clone"), state = resolve(home, "state"), bin = resolve(home, "bin");
   homes.push(home);
   const put = (path: string, text: string) => { mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); };
-  put(resolve(clone, "package.json"), `{"name":"astack-skills","version":"0.0.1","scripts":{"check":"true"}}`);
+  put(resolve(clone, "package.json"), `{"name":"astack-skills","version":"0.0.1","scripts":{"check":"true","history":"bun scripts/history.ts"}}`);
   put(resolve(clone, "CHANGELOG.md"), "# Changelog\n\n## 0.0.1\n\nFirst.\n");
   put(resolve(clone, "release-history.json"), history);
   put(resolve(clone, "skills/ship/SKILL.md"), "Ship it.\n");
   put(resolve(clone, "scripts/scout.ts"), `console.log('{"new":1,"failed":[],"skipped":[]}');\n`);
-  for (const file of ["self-improve.ts", "improve-prompt.md", "review-prompt.md", "revise-prompt.md"]) copyFileSync(resolve(import.meta.dir, "../scripts", file), resolve(clone, "scripts", file));
-  put(resolve(bin, "npm"), `#!/bin/sh\ncase "$*" in *versions*) echo "$FAKE_VERSIONS" ;; *gitHead*) echo "$FAKE_GIT_HEAD" ;; esac\n`);
-  put(resolve(bin, "gh"), `#!/bin/sh\nif [ -n "$FAKE_GH_ERROR" ]; then echo "$FAKE_GH_ERROR" >&2; exit 1; fi\n`);
+  mkdirSync(resolve(clone, "src"));
+  for (const file of ["scripts/self-improve.ts", "scripts/improve-prompt.md", "scripts/review-prompt.md", "scripts/revise-prompt.md", "scripts/history.ts", "src/cli.ts"]) copyFileSync(resolve(import.meta.dir, "..", file), resolve(clone, file));
+  put(resolve(bin, "npm"), `#!/bin/sh\n${npm}\n`);
+  put(resolve(bin, "gh"), `#!/bin/sh\n${gh}\n`);
   for (const tool of ["npm", "gh"]) chmodSync(resolve(bin, tool), 0o755);
   const full = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", PATH: `${bin}:${dirname(process.execPath)}:${process.env.PATH}`, STATE: state,
-    ASTACK_WRITER_CMD: writer, ASTACK_REVIEWER_CMD: reviewer, FAKE_VERSIONS: `["0.0.1"]`, FAKE_GIT_HEAD: "", FAKE_GH_ERROR: "", GH_TOKEN: "x", NPM_TOKEN: "x", AUTH_TOKEN: "x", CT0: "x", ...env };
+    ASTACK_WRITER_CMD: writer, ASTACK_REVIEWER_CMD: reviewer, GH_TOKEN: "x", NPM_TOKEN: "x", AUTH_TOKEN: "x", CT0: "x", ...env };
   const git = (...args: string[]) => Bun.spawnSync(["git", ...args], { cwd: clone, env: full }).stdout.toString().trim();
   Bun.spawnSync(["git", "init", "-q", "--bare", "-b", "main", resolve(home, "origin.git")], { env: full });
   git("init", "-q", "-b", "main"); git("add", "-A"); git(...AS.split(" "), "commit", "-qm", "start");
   git("remote", "add", "origin", resolve(home, "origin.git")); git("push", "-q", "-u", "origin", "main");
+  mkdirSync(state);
+  const run = async (n: number, ...args: string[]) => {
+    await Bun.spawn([process.execPath, "scripts/self-improve.ts", "--state-dir", state, ...args], { cwd: clone, env: { ...full, RUN: String(n) }, stdout: "ignore", stderr: "ignore" }).exited;
+    return JSON.parse(readFileSync(resolve(state, "status.json"), "utf8"));
+  };
+  return { clone, state, git, run };
+}
+
+async function pipeline({ runs = 1, env = {}, ...options }: { writer?: string; reviewer?: string; history?: string; env?: Record<string, string>; runs?: number }) {
+  const { clone, state, git, run } = workshop({ ...options, env: { FAKE_VERSIONS: `["0.0.1"]`, FAKE_GIT_HEAD: "", FAKE_GH_ERROR: "", ...env },
+    npm: `case "$*" in *versions*) echo "$FAKE_VERSIONS" ;; *gitHead*) echo "$FAKE_GIT_HEAD" ;; esac`,
+    gh: `if [ -n "$FAKE_GH_ERROR" ]; then echo "$FAKE_GH_ERROR" >&2; exit 1; fi` });
   const config = readFileSync(resolve(clone, ".git/config"), "utf8"), start = git("rev-parse", "HEAD");
   let status: any;
-  for (let run = 0; run < runs; run++) {
-    await Bun.spawn([process.execPath, "scripts/self-improve.ts", "--state-dir", state, "--dry-run"], { cwd: clone, env: { ...full, RUN: String(run) }, stdout: "ignore", stderr: "ignore" }).exited;
-    status = JSON.parse(readFileSync(resolve(state, "status.json"), "utf8"));
-  }
+  for (let n = 0; n < runs; n++) status = await run(n, "--dry-run");
   // However a run ends, the clone is ready for the next one and nothing has left it.
   expect(git("status", "--porcelain")).toBe("");
   expect([git("rev-parse", "HEAD"), git("rev-parse", "origin/main"), readFileSync(resolve(clone, ".git/config"), "utf8"), existsSync(resolve(clone, ".git/info/attributes"))]).toEqual([start, start, config, false]);
@@ -154,4 +165,47 @@ test("a release that stopped partway is finished from the commit it was publishe
   for (const run of [unrecorded, pageless]) expect(run).toMatchObject({ outcome: "would-finish-release", sha: head });
   // GitHub failing to answer is not a missing release.
   expect(offline.outcome).toBe("would-release");
+}, 60_000);
+
+// Nothing here is a dry run: origin is a folder, and npm and gh are stand-ins that keep the registry in a file and log what they were asked.
+test("a release publishes the commit that passed its check, and one whose check failed is not published until it passes", async () => {
+  const release = async (firstCheck: string) => {
+    const { state, git, run } = workshop({ env: { FIRST_CHECK: firstCheck },
+      npm: `published() { cat "$STATE/registry" 2>/dev/null || echo '["0.0.1"]'; }
+version="\${2##*@}"
+case "$*" in
+  *versions*) published ;;
+  "view astack-skills@"*) published | grep -q "\\"$version\\"" && echo "$version" ;;
+  "pack astack-skills@"*) echo "tarball of $version" > "$4/astack-skills-$version.tgz"; echo "astack-skills-$version.tgz" ;;
+esac`,
+      gh: `case "$*" in
+  "run list"*) [ "$RUN" = 0 ] && result=$FIRST_CHECK || result=success; echo "[{\\"status\\":\\"completed\\",\\"conclusion\\":\\"$result\\"}]"; echo "check $6" >> "$STATE/log" ;;
+  "workflow run"*) echo "$*" >> "$STATE/log"; echo '["0.0.1","0.0.2"]' > "$STATE/registry" ;;
+  "release view v0.0.1"*) ;;
+  "release view"*) echo "release not found" >&2; exit 1 ;;
+  "release create"*) echo "page $3: $(cat "$8"), $(cat "$4")" >> "$STATE/log" ;;
+esac` });
+    const at = (ref: string) => git("ls-remote", "origin", ref).split("\t")[0];
+    const log = () => existsSync(resolve(state, "log")) ? readFileSync(resolve(state, "log"), "utf8").trim().split("\n") : [];
+    const start = at("refs/heads/main");
+    return { git, at, log, start, first: await run(0), next: () => run(1) };
+  };
+  const [clean, held] = await Promise.all([release("success"), release("failure")]);
+
+  const shipped = async (r: typeof clean, status: any, checks: number) => {
+    expect(status).toMatchObject({ outcome: "released", version: "0.0.2", dryRun: false });
+    expect(r.log()).toEqual([...Array(checks).fill(`check ${status.sha}`), `workflow run publish.yml --ref main -f dry_run=false -f expected_sha=${status.sha}`, "page v0.0.2: Text., tarball of 0.0.2"]);
+    expect(r.git("log", "--format=%s", `${r.start}..${r.at("refs/heads/main")}`).split("\n")).toEqual(["chore: record 0.0.2 release hashes", "chore: measure before changing, release 0.0.2"]);
+    expect([r.at("refs/tags/v0.0.2"), r.git("rev-parse", "HEAD~1")]).toEqual([status.sha, status.sha]);
+    expect(JSON.parse(r.git("show", "HEAD:release-history.json")).tags).toEqual(["v0.0.2"]);
+    expect(r.git("status", "--porcelain")).toBe("");
+  };
+  await shipped(clean, clean.first, 1);
+
+  const commit = held.at("refs/heads/main")!;
+  expect(held.first).toMatchObject({ outcome: "failed", error: `package check on ${commit} concluded failure; 0.0.2 is on main but not published` });
+  expect([commit === held.start, held.at("refs/tags/v0.0.2"), held.log()]).toEqual([false, "", [`check ${commit}`]]);
+  const resumed = await held.next();
+  expect(resumed).toMatchObject({ sha: commit, resumed: true });
+  await shipped(held, resumed, 2);
 }, 60_000);
