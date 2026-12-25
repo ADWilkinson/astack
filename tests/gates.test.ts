@@ -389,6 +389,7 @@ test("render-gate reads the faces a design file names", async () => {
     ["name: Futura\nfallback: Georgia, serif", ["Futura", "Georgia"]],
     ["display: Futura\n\n# the rest\n  body:   # text\n    - Verdana\n    - sans-serif", ["Futura", "Verdana"]],
     ["text: Verdana\nnumerals: tabular for prices and dates\nscale: 12 / 14 / 16\nweights: 400 and 700\navoid: Arial", ["Verdana"]],
+    ['body:\n  fontFamily: Inter\n  usage: "Display / Hero"', ["Inter"]],
     ["display: Futura\ntext: var(--body), sans-serif", []],
     ["display: Futura\ntext: Inter and Inter Tight", []],
     ["headings: Title Case\nbody: Regular\nscale: [12, 14, 16]", []],
@@ -398,7 +399,10 @@ test("render-gate reads the faces a design file names", async () => {
     expect({ block, ending, faces: read(`${ending}.md`, text) }).toEqual({ block, ending, faces });
   }
   expect(read("tokens.json", JSON.stringify({ bg: "#ffffff", fontFamily: ['"Inter"', "sans-serif"] }))).toEqual(["Inter"]);
-  expect(read("tokens.css", ":root{--bg:#fff;--font-size-lg:1.25rem;--font-body:var(--face);--face:Inter,sans-serif}\nh1{font-family:var(--missing, Futura)}\n")).toEqual(["Inter", "Futura"]);
+  const css = (name: string, rules: string) => read(name, `:root{--bg:#fff;--font-size-lg:var(--step-2);--font-body:var(--face);/* --face: Verdana; */--face:Inter,sans-serif}\n${rules}\n`);
+  expect(css("named.css", 'h1{font-family:var(--font-geist, "Geist")}')).toEqual(["Inter", "Geist"]);
+  // This fallback is what shows when the brand face did not load, so it must not count as one.
+  expect(css("fallback.css", "h1{font-family:var(--font-brand, Arial, sans-serif)}")).toEqual([]);
 });
 
 // Node refuses to start a .cmd file without a shell. Only Windows refuses, so this checks which program is chosen.

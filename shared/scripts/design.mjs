@@ -23,7 +23,7 @@ function typographyStacks(block) {
     .replace(/:[ \t]*\n((?:[ \t]*-[ \t]+[^:\n]+(?:\n|$))+)/g, (_, items) => `: ${items.trim().split(/\s*\n\s*/).map(item => item.replace(/^-\s+/, "")).join(", ")}\n`)
     .replace(/\{([^{}\n]*:[^{}\n]*)\}/g, (_, map) => `\n  ${map.split(/,(?=\s*["']?[\w-]+["']?\s*:)/).map(pair => pair.trim()).join("\n  ")}`);
   const all = [...entries.matchAll(/^[ \t]+["']?([\w-]+)["']?:[ \t]+(\S.*)$/gm)]
-    .map(([, key, value]) => [key, value.replace(/^\[\s*|\s*\]$/g, "").trim()]).filter(([key]) => !/avoid|never|banned|forbid/i.test(key));
+    .map(([, key, value]) => [key, value.replace(/^\[\s*|\s*\]$/g, "").trim()]).filter(([key]) => !/avoid|never|banned|forbid|reject|^(?:do-?)?not(?:-|$)/i.test(key));
   const families = all.filter(([key]) => /family/i.test(key));
   const isFace = ([key, stack]) => {
     const face = lead(stack).replace(/\s+(?:\(.*|[1-9]00\b.*)$/, ""), generic = GENERIC.has(stack.split(",").at(-1).replace(/["']/g, "").trim().toLowerCase());
@@ -31,14 +31,18 @@ function typographyStacks(block) {
       && (generic || ((FACE_KEY.test(key) || /^["']/.test(stack)) && /^\p{Lu}/u.test(face) && !/\d(?:px|rem|em|pt|%)/.test(stack)));
   };
   const rest = families.length ? all.filter(isFace) : all.some(isFace) ? all.filter(([key, stack]) => FACE_KEY.test(key) || /\p{Lu}/u.test(stack)) : [];
-  return [...families, ...rest].map(([, stack]) => stack);
+  // `usage: Display / Hero` is a note, not a face that could not be read.
+  return [...families, ...rest.filter(([key, stack]) => FACE_KEY.test(key) || !UNCLEAR.test(lead(stack)))].map(([, stack]) => stack);
 }
 
-// What a variable stands for: its definition in the same file, or the fallback written beside it.
+// What a variable stands for: its definition in the same file. The fallback beside it is a brand face only when the
+// variable is named after it, as in var(--font-geist, "Geist"); any other shows when the brand face did not load.
 function resolved(stack, source) {
+  const letters = text => text.toLowerCase().replace(/[^\p{L}\d]/gu, "");
   for (let i = 0; i < 5; i++) {
     const [, name, fallback] = /^\s*["']?var\(\s*(--[\w-]+)\s*(?:,([^)]+))?/.exec(stack) ?? [];
-    const next = name && (new RegExp(`${name}\\s*:\\s*([^;}\\n]+)`).exec(source)?.[1] ?? fallback);
+    const face = letters(lead(fallback ?? ""));
+    const next = name && (new RegExp(`${name}\\s*:\\s*([^;}\\n]+)`).exec(source)?.[1] ?? (face && letters(name).includes(face) ? fallback : null));
     if (!next) break;
     stack = next;
   }
@@ -48,13 +52,14 @@ function resolved(stack, source) {
 // Brand tokens: the colours written in the token source, and the lead face of each font stack.
 export function readDesign(file) {
   if (!existsSync(file)) throw new Error(`--design not found: ${file}`);
-  const raw = readFileSync(file, "utf8").replace(/\r\n/g, "\n").replace(/\\"/g, "'");
+  const text = readFileSync(file, "utf8").replace(/\r\n/g, "\n").replace(/\\"/g, "'"), css = extname(file).toLowerCase() === ".css";
+  const raw = css ? text.replace(/\/\*[^]*?\*\//g, "") : text;
   const fm = /^---\n([\s\S]*?)\n---/.exec(raw);
   const source = extname(file).toLowerCase() === ".md" ? (fm ? fm[1] : "") : raw;
   const colors = [...new Set([...source.matchAll(/#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\([^()]*\)/gi)].map(m => m[0].toLowerCase()))];
   const typo = /(?:^|\n)typography:.*\n((?:(?:[ \t].*|#.*)?\n|[ \t].*$)*)/.exec(source);
   const stacks = typo ? typographyStacks(typo[1]) : [];
-  for (const m of source.matchAll(/(?:font-family|--font[\w-]*)\s*:\s*([^;}\n]+)/gi)) stacks.push(m[1]);
+  for (const m of source.matchAll(/(?:font-family|--font(?!-(?:size|weight|style|feature|variation|line|leading|tracking|letter))[\w-]*)\s*:\s*([^;}\n]+)/gi)) stacks.push(m[1]);
   for (const m of source.matchAll(/"(?:fontFamily|family|font)"\s*:\s*\[?\s*"([^"]+)"/g)) stacks.push(m[1]);
   const fonts = new Set();
   let unclear = false;
