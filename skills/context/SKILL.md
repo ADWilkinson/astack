@@ -27,7 +27,7 @@ Use the connected tools; prefer the original over a summary of it. Commands that
 
 ```sh
 gh issue view 123 --comments                 # full thread, not the first post
-gh pr view 456 --comments --json title,body,reviews,comments,files
+gh pr view 456 --json title,body,reviews,comments,files
 gh search prs "checkout timeout" --repo owner/repo   # open and closed
 git log --oneline -S "functionName" -- src/  # when and why a thing changed
 git log -p --follow -- path/to/file | head -200

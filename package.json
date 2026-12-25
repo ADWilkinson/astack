@@ -34,7 +34,6 @@
   },
   "files": [
     "dist/astack.mjs",
-    "src/cli.ts",
     "skills/",
     "catalog.json",
     "release-history.json",

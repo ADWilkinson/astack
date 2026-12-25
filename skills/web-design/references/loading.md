@@ -20,7 +20,7 @@ node <skill-dir>/scripts/shoot.mjs loading.html --shift loaded.html --widths 390
 
 `<skill-dir>` is the `web-design` skill folder. Run it from the project root.
 
-Exit 1 means a shared region moved by more than 1px, or the document scroll height changed by more than 1px. Fix the bone. Keep the loaded content at its real size. Exit 0 is the pair matching. Exit 2 means no region shared an `id` or `data-region` and the scroll height did not change, so the jump was not measured. Exit 2 is not a pass. Add the ids and run it again. Eighty regions is the cap.
+Exit 1 means a shared region moved by more than 1px, or the document scroll height changed by more than 1px. Fix the bone. Keep the loaded content at its real size. Exit 0 is the pair matching. Exit 2 means no region shared an `id` or `data-region` and the scroll height did not change, so the jump was not measured. Exit 2 is not a pass. Add the ids and run it again.
 
 Scroll height stays at the viewport when both states fit on screen, so a quiet scroll line with no region lines is not a pass. The region lines are the check.
 

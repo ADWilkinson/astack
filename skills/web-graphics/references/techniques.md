@@ -71,7 +71,7 @@ A cover drawing does not replace showing the product. Pair it with the real inte
 
 - Author the card as HTML or SVG with real fonts and tokens, render to PNG with a script, commit both. A committed PNG with no source rots when the type or brand changes.
 - 1200x630 for Open Graph and X `summary_large_image`. Keep important text inside the central ~1000x500; some clients crop.
-- Render via `shoot.mjs`: `node <skill-dir>/scripts/shoot.mjs card.html --widths 1200 --height 630 --themes light --scale 1 --out public/og`.
+- Render and check it with `render-gate.mjs`, as in SKILL.md: `node <skill-dir>/scripts/render-gate.mjs card.html --canvas --size 1200x630 --design DESIGN.md --expect "Exact card headline" --out public/og`.
 - Content-hash the filename (or bump a query string) when it changes; social platforms cache aggressively.
 - Under 600 KB, WhatsApp's limit for a link preview. PNG for flat art, JPEG/WebP for photographic.
 
