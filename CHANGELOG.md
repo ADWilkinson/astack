@@ -16,6 +16,8 @@ Faults in the bundled scripts:
 - `slop-scan` flags `except Exception as e:`, `except (KeyError, ValueError):` and `except json.JSONDecodeError:` when all they do is `pass`, on the same line or the next. A `--fail-on medium` gate can fail on code it used to pass.
 - `iso` makes the drawing larger when a label looks too long for it. The width is an estimate, because the page picks the face.
 - `shoot`, `render-gate`, `taste`, `film` and `pdf` open a local `card.html?theme=dark` or `card.html#dark`. They used to look for a website called `card.html`.
+- `shoot --full` captures a tall page in several pictures, `390-light.png`, `390-light-2.png` and so on. Past 8,192px of page at the default scale, Chrome drew the top of the page again in place of the rest, and the script passed it.
+- `shoot --full` loads the pictures a page marks as lazy. They used to come out blank unless they were near the top.
 - `shoot` captures an SVG at its own size at phone widths. It used to shrink the drawing to about a third and ask for a viewport tag, which an SVG cannot have.
 - `fi frame` refuses a frame that is not a number. It used to draw frame 0.
 - `fi` works on Windows, and from a folder with `#` or `%` in its name.
