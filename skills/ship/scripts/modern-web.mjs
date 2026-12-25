@@ -10,7 +10,7 @@ const usage = `Usage: node modern-web.mjs <command>
   list                           List guide descriptions
   legacy-scan <local-path> --json Scan a file/directory inside this checkout
 
-Uses modern-web-guidance@1.0.3 with DISABLE_TELEMETRY=1. Node 22+ and npm
+Uses modern-web-guidance@1.0.5 with DISABLE_TELEMETRY=1. Node 22+ and npm
 are required; the first command may download the pinned package. No install,
 update, experimental opt-in or production operation is exposed.
 `;
@@ -77,7 +77,7 @@ if (process.platform === 'win32') {
   npx = [process.execPath, cli];
 }
 const result = spawnSync(npx[0], [...npx.slice(1),
-  '--yes', '--ignore-scripts', '--package=modern-web-guidance@1.0.3', '--',
+  '--yes', '--ignore-scripts', '--package=modern-web-guidance@1.0.5', '--',
   'modern-web-guidance', command, ...args,
 ], { stdio: 'inherit', env: { ...process.env, DISABLE_TELEMETRY: '1', ENABLE_FILE_LOGGING: 'false' }, shell: false });
 if (result.error) noNpm();

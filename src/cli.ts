@@ -26,7 +26,7 @@ export type Options = {
   command: "help" | "version" | "list" | "status" | "install" | "update" | "doctor";
   agents: Agent[]; scope: Scope; skills: string[]; force: boolean; dryRun: boolean; json: boolean; strict: boolean;
 };
-export type Runtime = { packageRoot?: string; cwd?: string; home?: string };
+export type Runtime = { packageRoot?: string; cwd?: string; home?: string; claudeConfig?: string };
 export type Result = { code: number; stdout: string; stderr: string };
 type Plan = Skill & { action: "install" | "replace" | "skip" };
 type OwnedDirectory = { path: string; dev: number; ino: number };
@@ -61,8 +61,9 @@ Options:
   --version                Show the package version
 
 Project destinations are .claude/skills, .agents/skills and .cursor/skills.
-Global scope uses those paths under the user's home. The all target installs
-for Claude and Codex. The Grok Build desktop app (formerly Cursor) also
+Global scope uses those paths under the user's home, except that Claude's
+follow CLAUDE_CONFIG_DIR when it is set. The all target installs for Claude
+and Codex. The Grok Build desktop app (formerly Cursor) also
 reads those folders.
 
 Install skips matching skills and requires --force to replace differing
@@ -252,8 +253,33 @@ function packageSources(root: string, entries: Entry[], selected: string[]): Sou
 function scopeRoot(scope: Scope, runtime: Runtime): string {
   return scope === "global" ? runtime.home ?? homedir() : runtime.cwd ?? process.cwd();
 }
-function destination(agent: Agent, base: string): Destination {
-  return { agent, base, folder: resolve(base, agentFolders[agent]) };
+// A caller that supplies its own home supplies the whole environment, so the real variable stays out of it.
+const claudeConfig = (runtime: Runtime) => runtime.home === undefined ? process.env.CLAUDE_CONFIG_DIR : runtime.claudeConfig;
+function destination(agent: Agent, scope: Scope, runtime: Runtime): Destination {
+  const home = realpathSync(scopeRoot(scope, runtime));
+  const usual = { agent, base: home, folder: resolve(home, agentFolders[agent]) };
+  const config = agent === "claude" && scope === "global" ? claudeConfig(runtime) : undefined;
+  if (!config) return usual;
+  // Claude Code makes this folder on its first run, so it may not exist yet: start from the nearest parent that does.
+  let parent = resolve(config);
+  while (!existsSync(parent)) parent = dirname(parent);
+  const base = realpathSync(parent);
+  if (!statSync(base).isDirectory()) throw new CliError(`CLAUDE_CONFIG_DIR is not a folder: ${config}. Nothing changed`);
+  const folder = resolve(base, relative(parent, resolve(config)), "skills");
+  // Several accounts can link to one skills folder. That is the usual install, not a linked destination to leave alone.
+  const real = (path: string) => { try { return realpathSync(path); } catch { return undefined; } };
+  return info(folder)?.isSymbolicLink() && real(folder) !== undefined && real(folder) === real(usual.folder) ? usual : { agent, base, folder };
+}
+// With CLAUDE_CONFIG_DIR newly set, or newly followed, the copies in the home folder stay where they are. Say so.
+function strandedNote(claude: Skill[], scope: Scope, runtime: Runtime): string {
+  const linked = claude.some(skill => skill.status === "linked");
+  if (scope !== "global" || !claude.length || !claude.every(skill => skill.status === "missing" || skill.status === "linked")) return "";
+  const usual = resolve(realpathSync(scopeRoot(scope, runtime)), agentFolders.claude);
+  const folder = dirname(claude[0]!.target);
+  if (folder === usual || !claude.some(skill => existsSync(resolve(usual, skill.name, "SKILL.md")))) return "";
+  return `CLAUDE_CONFIG_DIR is set, so Claude Code reads ${folder}. ` + (linked
+    ? `The skills there are links, which astack leaves alone. To manage the copies in ${usual}, run this with the variable unset.`
+    : `astack is not installed there. The copies in ${usual} were left alone. Run install --agent claude --scope global to add the skills here, or unset the variable to manage the other copies.`);
 }
 function receiptContents(base: string, path: string): string | undefined {
   assertSafePath(base, dirname(path));
@@ -518,12 +544,11 @@ function doctor(options: Options, release: Release, sources: Source[], history: 
   };
   const agents = Object.keys(agentFolders) as Agent[];
   const installations = (["project", "global"] as const).flatMap(scope => {
-    const base = scopeRoot(scope, runtime);
     return agents.map(agent => {
-      const summary = { agent, scope, target: resolve(base, agentFolders[agent]), version: null as string | null,
+      const summary = { agent, scope, target: resolve(scopeRoot(scope, runtime), agentFolders[agent]), version: null as string | null,
         counts: { current: 0, upgrade: 0, newer: 0, modified: 0, missing: 0, linked: 0 } };
       try {
-        const installation = readInstallation(destination(agent, realpathSync(base)), release, true);
+        const installation = readInstallation(destination(agent, scope, runtime), release, true);
         summary.target = installation.folder;
         summary.version = installation.receipt?.version ?? null;
         for (const source of sources) summary.counts[inspectSkill(installation, source, history).status]++;
@@ -564,9 +589,9 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
     const sources = packageSources(root, skills, options.skills);
     const history = releaseHistory(root);
     if (options.command === "doctor") return doctor(options, release, sources, history, runtime);
-    const base = realpathSync(scopeRoot(options.scope, runtime));
-    const installs = options.agents.map(agent => readInstallation(destination(agent, base), release, options.command !== "install"));
+    const installs = options.agents.map(agent => readInstallation(destination(agent, options.scope, runtime), release, options.command !== "install"));
     const assessed = installs.flatMap(installation => sources.map(source => ({ installation, skill: inspectSkill(installation, source, history) })));
+    const note = strandedNote(assessed.map(item => item.skill).filter(skill => skill.agent === "claude"), options.scope, runtime);
     // An install that predates receipts counts as a full install when every skill they all shipped is present.
     const legacyAll = new Set(installs.filter(installation => !installation.receipt && !installation.linked &&
       assessed.some(({ installation: owner, skill }) => owner === installation && skill.status !== "missing") &&
@@ -577,8 +602,8 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
         status: status === "current" ? "matching" : status === "modified" && !installation.receipt ? "different" : status,
       }));
       const stdout = options.json
-        ? JSON.stringify({ ...release, installations })
-        : installations.map(item => `${item.status}: ${item.agent}/${item.skill} -> ${item.target}`).join("\n");
+        ? JSON.stringify({ ...release, installations, ...(note ? { note } : {}) })
+        : [...installations.map(item => `${item.status}: ${item.agent}/${item.skill} -> ${item.target}`), ...(note ? [note] : [])].join("\n");
       return { code: 0, stdout: `${stdout}\n`, stderr: "" };
     }
     const updating = options.command === "update";
@@ -621,9 +646,10 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
           .filter(Boolean).join("\n");
       const lines = actions.map(item => `${item.status}: ${item.agent}/${item.skill} -> ${item.target} (${item.action})`);
       lines.push(`${options.dryRun ? "Plan" : "Update"}: ${summary.install} install, ${summary.replace} replace, ${summary.skip} skip, ${summary.blocked} blocked`);
+      if (note) lines.push(note);
       return {
         code,
-        stdout: `${options.json ? JSON.stringify({ ...release, dryRun: options.dryRun, actions, summary, ...(error ? { error } : {}) }) : lines.join("\n")}\n`,
+        stdout: `${options.json ? JSON.stringify({ ...release, dryRun: options.dryRun, actions, summary, ...(note ? { note } : {}), ...(error ? { error } : {}) }) : lines.join("\n")}\n`,
         stderr: error && !options.json ? `${error}\n` : "",
       };
     }
