@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { parseArguments, runCLI, snapshot, treeHash } from "../src/cli";
 
 const temps: string[] = [];
@@ -543,6 +543,107 @@ test("opening a skill folder in Finder does not count as an edit", () => {
   newRelease(f);
   expect(status()).toBe("upgrade");
   expect(runCLI(["update", "--agent", "claude"], f.runtime).code).toBe(0);
+});
+// What a disk or Git does to installed files that nobody has edited.
+const filesIn = (folder: string) => readdirSync(folder, { recursive: true, withFileTypes: true })
+  .filter(entry => entry.isFile()).map(entry => resolve(entry.parentPath, entry.name)).sort();
+const showExecutable = (mode: number) => (folder: string) => { for (const file of filesIn(folder)) chmodSync(file, mode); };
+const macFiles = (folder: string) => {
+  for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true }))
+    writeFileSync(resolve(entry.parentPath, `._${entry.name}`), Buffer.from([0, 5, 0x16, 7, 0, 2, 0, 0]));
+};
+const windowsLineEndings = (folder: string) => {
+  for (const file of filesIn(folder)) {
+    const data = readFileSync(file);
+    if (!data.includes(0)) writeFileSync(file, data.toString().replaceAll("\n", "\r\n"));
+  }
+};
+const disks: Record<string, (folder: string) => void> = {
+  "WSL's /mnt/c": showExecutable(0o777),
+  "exFAT on macOS": folder => { showExecutable(0o700)(folder); macFiles(folder); },
+  "a disk where macOS keeps ._ files": macFiles,
+  "a Git checkout with CRLF line endings": windowsLineEndings,
+  "a CRLF checkout on /mnt/c": folder => { windowsLineEndings(folder); showExecutable(0o777)(folder); },
+};
+// The current ship skill's hashes, as scripts/history.ts records them once it is an earlier release.
+const recorded = (f: ReturnType<typeof fixture>) => {
+  const tree = snapshot(resolve(f.pkg, "skills/ship"));
+  const ship = [tree.files, tree.files.map(file => ({ ...file, mode: 0 }))].map(files => treeHash({ ...tree, files }));
+  return () => writeFileSync(resolve(f.pkg, "release-history.json"), JSON.stringify({ skills: { ship } }));
+};
+for (const [disk, disguise] of Object.entries(disks)) {
+  test(`an untouched copy on ${disk} matches and upgrades`, () => {
+    const f = fixture();
+    const ship = resolve(f.project, ".claude/skills/ship");
+    const status = () => JSON.parse(runCLI(["status", "--agent", "claude", "--skill", "ship", "--json"], f.runtime).stdout).installations[0].status;
+    expect(runCLI(["install", "--agent", "claude"], f.runtime).code).toBe(0);
+    disguise(ship);
+    expect(status()).toBe("matching");
+    expect(runCLI(["install", "--agent", "claude"], f.runtime).code).toBe(0);
+    const history = recorded(f);
+    newRelease(f);
+    expect(status()).toBe("upgrade");
+    // With no receipt, and a new release that dropped an executable bit as 0.17.0 did, only the recorded hashes know this copy.
+    rmSync(resolve(dirname(ship), ".astack-receipt.json"));
+    chmodSync(resolve(f.pkg, "skills/ship/scripts/example.sh"), 0o644);
+    history();
+    expect(status()).toBe("upgrade");
+    const update = runCLI(["update", "--agent", "claude"], f.runtime);
+    expect([update.code, update.stderr]).toEqual([0, ""]);
+    expect(readFileSync(resolve(ship, "SKILL.md"), "utf8")).toBe("New ship\n");
+    expect(status()).toBe("matching");
+  });
+  test(`an edited copy on ${disk} is never overwritten`, () => {
+    const f = fixture();
+    const parent = resolve(f.project, ".claude/skills");
+    const ship = resolve(parent, "ship");
+    writeFileSync(resolve(f.pkg, "skills/ship/assets/lines.bin"), Buffer.from([0, 10, 0, 10]));
+    const change = (path: string, from: string, to: string) => () => {
+      const before = readFileSync(resolve(ship, path), "latin1");
+      expect(before).toContain(from);
+      writeFileSync(resolve(ship, path), before.replace(from, to), "latin1");
+    };
+    const edits: Record<string, () => void> = {
+      "one letter": change("SKILL.md", "Read", "Reap"),
+      "one letter in a reference": change("references/details.md", "complete", "completE"),
+      "one space at the end of a line": change("SKILL.md", "name: ship", "name: ship "),
+      "one blank line": change("references/details.md", "Keep", "\nKeep"),
+      "one deleted letter in a script": change("scripts/example.sh", "exit 0", "exit "),
+      "one byte of an image": change("assets/pixel.bin", "\x80", "\x81"),
+      "line endings written into a binary file": change("assets/lines.bin", "\n", "\r\n"),
+      "a file of their own": () => writeFileSync(resolve(ship, "notes.md"), "Mine\n"),
+      "a file of their own that starts with ._": () => writeFileSync(resolve(ship, "._notes.md"), "Mine\n"),
+      "a deleted file": () => rmSync(resolve(ship, "references/details.md")),
+    };
+    for (const [edit, apply] of Object.entries(edits)) {
+      rmSync(parent, { recursive: true, force: true });
+      rmSync(resolve(f.pkg, "release-history.json"), { force: true });
+      writeFileSync(resolve(f.pkg, "package.json"), JSON.stringify({ name: "astack-skills", version: "0.2.0", type: "module" }));
+      writeFileSync(resolve(f.pkg, "skills/ship/SKILL.md"), "---\nname: ship\ndescription: A skill\n---\nRead this.\n");
+      expect(runCLI(["install", "--agent", "claude"], f.runtime).code).toBe(0);
+      disguise(ship);
+      apply();
+      const copy = () => filesIn(ship).map(file => [file, readFileSync(file, "latin1"), statSync(file).mode]);
+      const edited = copy();
+      const refused = (release: string) => {
+        const status = JSON.parse(runCLI(["status", "--agent", "claude", "--skill", "ship", "--json"], f.runtime).stdout).installations[0].status;
+        const codes = ["install", "update"].map(command => runCLI([command, "--agent", "claude"], f.runtime).code);
+        expect([edit, release, status, ...codes]).toEqual([edit, release, "modified", 1, 1]);
+        expect(copy()).toEqual(edited);
+      };
+      refused("the same release");
+      const history = recorded(f);
+      newRelease(f);
+      history();
+      refused("the next release");
+    }
+  });
+}
+test("an executable bit someone added to one script still counts as an edit", () => {
+  const f = fixture();
+  expect(runCLI(["install", "--agent", "claude"], f.runtime).code).toBe(0);
+  chmodSync(resolve(f.project, ".claude/skills/ship/SKILL.md"), 0o755);
+  expect(JSON.parse(runCLI(["status", "--agent", "claude", "--skill", "ship", "--json"], f.runtime).stdout).installations[0].status).toBe("modified");
 });
 test("an interrupt during an install waits until the folders are in place", async () => {
   const f = fixture();
