@@ -122,7 +122,8 @@ function workshop({ writer = EDIT, reviewer = PASS, history = `{"v0.0.1":{}}`, e
     ASTACK_WRITER_CMD: writer, ASTACK_REVIEWER_CMD: reviewer, GH_TOKEN: "x", NPM_TOKEN: "x", AUTH_TOKEN: "x", CT0: "x", ...env };
   const git = (...args: string[]) => Bun.spawnSync(["git", ...args], { cwd: clone, env: full }).stdout.toString().trim();
   Bun.spawnSync(["git", "init", "-q", "--bare", "-b", "main", resolve(home, "origin.git")], { env: full });
-  git("init", "-q", "-b", "main"); git("add", "-A"); git(...AS.split(" "), "commit", "-qm", "start");
+  git("init", "-q", "-b", "main"); git("config", "user.name", "Daily run"); git("config", "user.email", "daily@example.com");
+  git("add", "-A"); git("commit", "-qm", "start");
   git("remote", "add", "origin", resolve(home, "origin.git")); git("push", "-q", "-u", "origin", "main");
   mkdirSync(state);
   const run = async (n: number, ...args: string[]) => {
