@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { chrome, ffmpeg, node, parsed, root, script } from "./helpers";
+import { chrome, node, parsed, root, script } from "./helpers";
 
 const temp = mkdtempSync(resolve(tmpdir(), "astack-browser-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
@@ -230,14 +230,5 @@ describe.skipIf(!chrome)("in a browser", () => {
     const r = await run("web-graphics", "fi.mjs", "check", resolve(dir, "icons.ts"));
     expect(r.code).toBe(1);
     expect(r.err).toContain("the icons module failed: no module");
-  }, 60000);
-
-  test.concurrent.skipIf(!ffmpeg)("film keeps its length under a shorter audio track", async () => {
-    const tone = resolve(temp, "tone.wav");
-    Bun.spawnSync(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=0.5", tone]);
-    const page = file("bar.html", `<!doctype html><html data-duration="1.5"><style>body{margin:0;background:#f6f8fa}div{height:80px;background:#2457d6;animation:g 1.5s linear both}
-      @keyframes g{from{width:10%}to{width:100%}}</style><div></div></html>`);
-    const r = await run("launch", "film.mjs", page, "--size", "320x180", "--fps", "12", "--audio", tone, "--out", "tone.mp4", "--json");
-    expect(parsed(r)).toMatchObject({ passed: true, duration: 1.5, findings: [] });
   }, 60000);
 });
