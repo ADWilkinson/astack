@@ -16,6 +16,7 @@ Faults in the bundled scripts:
 - `render-gate` reads a `DESIGN.md` with Windows line endings, and faces written without quotes (`text: Inter, sans-serif`) or as a list (`"fontFamily": ["Inter"]`). It used to skip the font check for those without saying so, so a page in another face can fail now.
 - `taste` lists the keyframes of every animation on an element, not only the first, and measures more than one width of an address that ends in a `#fragment`.
 - `pdf` no longer reports text meant only for screen readers as cut off.
+- `film --help` says that a page with an infinite animation has to state its length. The script always asked for one.
 
 ## 0.17.0
 
