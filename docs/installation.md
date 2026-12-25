@@ -12,6 +12,8 @@ npx astack-skills@latest list
 
 `--agent all` installs into `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex). `--scope global` uses the same folders in your home directory. An unchanged skill is skipped. If a selected folder differs, the command stops and writes nothing, including `--dry-run`, until you pass `--force` to replace that folder. Symlinked destinations are always refused. The installer has no network calls, background processes, telemetry or install hooks, and running it with no arguments only prints help. `list` prints the catalogue and accepts only `--json`. `--version` prints the package version.
 
+If you set `CLAUDE_CONFIG_DIR`, Claude Code reads global skills from its `skills` folder and not from `~/.claude/skills`, where the installer puts them. Link the two, unless that folder already holds skills: `ln -s ~/.claude/skills "$CLAUDE_CONFIG_DIR/skills"`.
+
 Each install records the package version, selection and installed skill hashes in `.astack-receipt.json` next to the skill folders. To remove astack, delete the skill folders it copied and its receipt.
 
 ## Upgrading

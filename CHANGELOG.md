@@ -23,10 +23,12 @@ Faults in the bundled scripts:
 - `taste` lists the keyframes of every animation on an element, not only the first, and measures more than one width of an address that ends in a `#fragment`.
 - `pdf` no longer reports text meant only for screen readers as cut off, or absolutely placed text that the box around it does not hold.
 - `film --help` says that a page with an infinite animation has to state its length. The script always asked for one.
+- `fix-history` leaves out routine dependency updates such as `fix(deps): update vite to v8`. Renovate's titles filled the list of fixes to test: 20 of 20 candidates in Vite's own repository.
 
 The installer:
 
 - `status`, `install` and `update` recognise a copy nobody edited when it sits on an exFAT or FAT disk or under WSL's `/mnt/c`, has the `._` files macOS leaves on such disks, or came from Git with Windows line endings. Every skill there used to read as `modified`, so nothing upgraded without `--force`. A copy with any other change still reads as `modified` and is not overwritten.
+- `update` adds new skills to a full install from before 0.16.0 again. Since 0.16.1 it had treated one as a selected install and recorded it that way. If you updated such an install since, run `install --agent all` once.
 
 ## 0.17.0
 

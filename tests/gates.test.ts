@@ -296,7 +296,7 @@ test("slop-scan counts a linked file once and survives links that loop", async (
   expect(JSON.parse(r.out)).toMatchObject({ scannedFiles: 1, counts: { medium: 1 } });
 });
 
-test("fix-history sees a test outside --path and a name git would quote, and skips documentation fixes", async () => {
+test("fix-history sees a test outside --path and a name git would quote, and skips documentation fixes and routine updates", async () => {
   const repo = resolve(temp, "fixes");
   mkdirSync(repo);
   const git = (...args: string[]) => { const r = Bun.spawnSync(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", ...args], { cwd: repo, env: process.env }); if (r.exitCode) throw new Error(r.stderr.toString()); };
@@ -306,9 +306,11 @@ test("fix-history sees a test outside --path and a name git would quote, and ski
   commit("fix: close the caf\u00e9 early", "src/hours.ts", "tests/caf\u00e9.test.ts");
   commit("docs: fix broken sidebar links", "src/sidebar.ts");
   commit("docs(site): fix a crash note", "src/notes.ts");
+  commit("fix(deps): update dependency left-pad to v2", "src/pad.ts");
+  commit("fix(deps): bump the parser to stop a crash", "src/parse.ts", "tests/parse.test.ts");
   for (const args of [[], ["--path", "src"]]) {
     const r = parsed(await node([script("harden", "fix-history.mjs"), ...args, "--json"], {}, repo));
-    expect(r).toMatchObject({ fixes: 2, fixesWithTests: 2, candidates: [] });
+    expect(r).toMatchObject({ fixes: 3, fixesWithTests: 3, candidates: [] });
   }
   // The words that mark a chore also turn up in what a real fix was about.
   const real = ["Stop crash when the route prefix is empty", "Crash on unknown date format", "Orders: fixed a lost suffix", "Regression in changelog parser"];

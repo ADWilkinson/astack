@@ -492,18 +492,26 @@ test("update treats differing copies without a receipt as modified", () => {
   expect(JSON.parse(result.stdout).actions.map((item: any) => item.status)).toEqual(["modified", "modified"]);
   expect(readdirSync(parent).sort()).toEqual(["astack", "ship"]);
 });
-test("update upgrades a pre-receipt copy that matches a published release and adds new skills to a full install", () => {
-  const f = fixture();
-  const parent = originalSkills(f);
-  rmSync(resolve(parent, "ship"), { recursive: true });
-  writeFileSync(resolve(f.pkg, "release-history.json"), JSON.stringify({ skills: { astack: [treeHash(snapshot(resolve(parent, "astack")))] } }));
-  expect(JSON.parse(runCLI(["doctor", "--json"], f.runtime).stdout).installations[0].counts).toMatchObject({ upgrade: 1, modified: 0, missing: 1 });
-  const result = runCLI(["update", "--agent", "claude", "--json"], f.runtime);
-  expect(result.code).toBe(0);
-  expect(JSON.parse(result.stdout).actions.map((item: any) => [item.skill, item.status, item.action]))
-    .toEqual([["astack", "upgrade", "replace"], ["ship", "missing", "install"]]);
-  expect(readFileSync(resolve(parent, "astack/SKILL.md"), "utf8")).toContain("synthetic skill");
-  expect(JSON.parse(readFileSync(resolve(parent, ".astack-receipt.json"), "utf8")).selection).toBe("all");
+test("update adds new skills to a full install from before receipts, and only to a full one", () => {
+  for (const full of [true, false]) {
+    const f = fixture();
+    const parent = originalSkills(f);
+    const catalogue = JSON.parse(readFileSync(resolve(f.pkg, "catalog.json"), "utf8"));
+    catalogue.skills.push({ name: "new-skill", summary: "A skill added to the package" });
+    writeFileSync(resolve(f.pkg, "catalog.json"), JSON.stringify(catalogue));
+    mkdirSync(resolve(f.pkg, "skills/new-skill"));
+    newRelease(f, ["new-skill"]);
+    // Every skill is in an earlier release by now, the new one too.
+    const folders = { astack: resolve(parent, "astack"), ship: resolve(parent, "ship"), "new-skill": resolve(f.pkg, "skills/new-skill") };
+    const skills = Object.fromEntries(Object.entries(folders).map(([name, folder]) => [name, [treeHash(snapshot(folder))]]));
+    writeFileSync(resolve(f.pkg, "release-history.json"), JSON.stringify({ skills }));
+    if (!full) rmSync(folders.ship, { recursive: true });
+    const result = runCLI(["update", "--agent", "claude", "--json"], f.runtime);
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout).actions.map((item: any) => [item.skill, item.action]))
+      .toEqual(full ? [["astack", "replace"], ["ship", "replace"], ["new-skill", "install"]] : [["astack", "replace"], ["ship", "skip"], ["new-skill", "skip"]]);
+    expect(JSON.parse(readFileSync(resolve(parent, ".astack-receipt.json"), "utf8")).selection).toEqual(full ? "all" : ["astack"]);
+  }
 });
 test("update keeps a pre-receipt copy that matches no published release", () => {
   const f = fixture();
