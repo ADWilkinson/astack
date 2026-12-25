@@ -223,8 +223,8 @@ describe.skipIf(!chrome)("in a browser", () => {
   test.concurrent("render-gate holds a page to the faces of its DESIGN.md, and says when it could not", async () => {
     const design = (name: string, ...typography: string[]) => file(name, ["---", "colors:", '  bg: "#ffffff"', '  ink: "#111111"', "typography:", ...typography.map(line => `  ${line}`), "---", ""].join("\r\n"));
     const run = async (name: string, ...typography: string[]) => gate(`${name}.html`, card("", "<p>Rates</p>"), "--name", name, "--canvas", "--design", design(`${name}.md`, ...typography));
-    const [other, listed, elsewhere] = await Promise.all([run("other", "text: Inter, sans-serif", "numerals: tabular and even"), run("listed", "display: Futura", `text: ${face}, sans-serif`), run("elsewhere", "text: var(--body)")]);
-    expect(other.findings).toEqual([`fonts: "${face}" is not a face in ${resolve(temp, "other.md")}: p "Rates"`]);
+    const [other, listed, elsewhere] = await Promise.all([run("faces-other", "text: Inter, sans-serif", "numerals: tabular and even"), run("faces-listed", "display: Futura", `text: ${face}, sans-serif`), run("faces-elsewhere", "text: var(--body)")]);
+    expect(other.findings).toEqual([`fonts: "${face}" is not a face in ${resolve(temp, "faces-other.md")}: p "Rates"`]);
     expect([listed.findings, elsewhere.findings]).toEqual([[], []]);
     expect(elsewhere.note).toContain("fonts not compared");
   }, 60000);
