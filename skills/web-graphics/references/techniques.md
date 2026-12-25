@@ -49,7 +49,7 @@ A cover drawing does not replace showing the product. Pair it with the real inte
 ## ASCII art
 
 - Render in a known monospace stack and line height; ASCII breaks when the font falls back. Set `font-variant-ligatures: none`.
-- Verify every line has the intended width (`awk '{ print length }' art.txt | sort -u`).
+- Verify every line has the intended width (`perl -CSD -lne 'print length' art.txt | sort -u`).
 - Use `white-space: pre`, and an overflow plan for narrow screens: scale with `font-size: clamp()` from container width, or swap to a compact version under a breakpoint. Never let it wrap.
 - Check glyph coverage in both themes; box-drawing characters differ between fonts.
 - For generated ASCII (images to characters), use a fixed ramp (e.g. ` .:-=+*#%@`) and a fixed seed; commit the output, not just the generator.

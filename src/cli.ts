@@ -39,6 +39,8 @@ class CliError extends Error {
 class LinkedDestination extends CliError {}
 const skillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const receiptName = ".astack-receipt.json";
+// The skills in every release from before receipts (0.5.0 to 0.15.1). Anything newer can be missing from a full install.
+const beforeReceipts = new Set(["astack", "context", "deslop", "discoverability", "dogfood", "instrument", "launch", "oneshot", "ship", "web-design", "web-graphics"]);
 const help = `astack: install the standalone skill package
 
 Usage:
@@ -565,10 +567,10 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
     const base = realpathSync(scopeRoot(options.scope, runtime));
     const installs = options.agents.map(agent => readInstallation(destination(agent, base), release, options.command !== "install"));
     const assessed = installs.flatMap(installation => sources.map(source => ({ installation, skill: inspectSkill(installation, source, history) })));
-    // An install that predates receipts counts as a full install when every skill an earlier release shipped is present.
+    // An install that predates receipts counts as a full install when every skill they all shipped is present.
     const legacyAll = new Set(installs.filter(installation => !installation.receipt && !installation.linked &&
       assessed.some(({ installation: owner, skill }) => owner === installation && skill.status !== "missing") &&
-      assessed.every(({ installation: owner, skill }) => owner !== installation || !history[skill.name] || skill.status !== "missing")));
+      assessed.every(({ installation: owner, skill }) => owner !== installation || !beforeReceipts.has(skill.name) || skill.status !== "missing")));
     if (options.command === "status") {
       const installations = assessed.map(({ installation, skill: { agent, name, target, status } }) => ({
         agent, skill: name, target,

@@ -18,7 +18,7 @@ For a PR:
 - `scripts/check.ts`: metadata, manifests, the published set and skill-local links match the catalogue.
 - `tests/package.test.ts`, kept because unit-level cases are the only way to plant the failures it guards: generated metadata integrity, single-skill portability (no cross-skill or symlinked resources), and release and npm boundaries (ignored private files and `.env` never ship, no install hooks or runtime dependencies).
 - `tests/install.test.ts` exercises installer conflicts, rollback and symlinked destinations in temporary projects.
-- `tests/self-improve.test.ts` covers the gate and the source scan of the daily run.
+- `tests/self-improve.test.ts` covers the gate, the source scan and the release step of the daily run.
 - `scripts/smoke.ts`: the consumer journey. It packs the CLI, installs the tarball offline into a temporary project, lists, installs every skill for both agents byte for byte, refuses a traversal name, runs each installed script's `--help`, and checks the routing eval cases name real skills.
 - `evals/tasks/modern-web/runner-contract.mjs` checks that the web-guidance runner keeps its pinned version, telemetry setting and path limits.
 

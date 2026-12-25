@@ -1,9 +1,10 @@
 // What the browser scripts must not let through, and must not complain about. Every case here was a real
 // fault: a check that passed a broken page, failed a sound one, or never ended.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { basename, resolve } from "node:path";
+import { inflateSync } from "node:zlib";
 import { chrome, node, parsed, root, script } from "./helpers";
 
 const temp = mkdtempSync(resolve(tmpdir(), "astack-browser-"));
@@ -14,6 +15,8 @@ const phone = `<meta name="viewport" content="width=device-width, initial-scale=
 // A face each platform has, so a healthy page never falls back.
 const face = process.platform === "linux" ? "Liberation Sans" : "Arial";
 
+const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect id="base" width="266" height="40"/></svg>`;
+
 let server: ReturnType<typeof Bun.serve>, base = "";
 const stalled = new Set<string>();
 beforeAll(() => {
@@ -22,6 +25,9 @@ beforeAll(() => {
     const { pathname, search } = new URL(req.url);
     switch (pathname) {
       case "/": return html("<h1>Fine</h1>");
+      case "/drawing": return new Response(drawing, { headers: { "content-type": "image/svg+xml" } });
+      case "/blue": return Bun.sleep(400).then(() => new Response(`<svg xmlns="http://www.w3.org/2000/svg" width="390" height="500"><rect width="390" height="500" fill="#00f"/></svg>`, { headers: { "content-type": "image/svg+xml" } }));
+      case "/page.svg": return new Response("<!doctype html><h1>A page about a drawing</h1>", { headers: { "content-type": "text/html" } });
       case "/alert": return html(`<script>alert("Read me first")</script><h1>After the alert</h1>`);
       case "/frame": return html(`<h1>Sound page</h1><iframe src="/gone"></iframe>`);
       case "/slow": return html(`<h1>Still loading</h1><img src="/stall${search}">`);
@@ -85,6 +91,34 @@ describe.skipIf(!chrome)("in a browser", () => {
     expect(parsed(click).captures[0].loadError).toBe("--click matched nothing: #menu");
     expect(plain.code).toBe(0);
     expect(parsed(plain).captures[0]).toMatchObject({ phoneLayoutWidth: 980, smallTapTargets: ["x 30x30"], selectableControls: ["x"] });
+  }, 60000);
+
+  test.concurrent("shoot shows a drawing at its own size on a phone, however it is served", async () => {
+    const at = async (target: string, out: string) => parsed(await run("dogfood", "shoot.mjs", target, "--widths", "360", "--height", "260",
+      "--themes", "light", "--wait", "0", "--out", out, "--json")).captures[0].phoneLayoutWidth;
+    expect(await Promise.all([at(file("drawing.svg", drawing), "svg-file"), at(`${base}/drawing`, "svg-served"), at(`${base}/page.svg`, "svg-page")]))
+      .toEqual([null, null, 980]);
+  }, 60000);
+
+  test.concurrent("shoot --full shows a tall page once, down to a lazy picture at the end", async () => {
+    // At the default scale of 2, one picture holds 4,096px of page. The page's own load handler has to survive.
+    const page = file("full-tall.html", `<!doctype html>${phone}<style>body{margin:0}div,img{display:block;width:100%;height:4096px}img{height:500px;opacity:0}</style>
+      ${["#f00", "#0f0", "#ff0"].map(colour => `<div style="background:${colour}"></div>`).join("")}<img alt="" loading="lazy" onload="this.style.opacity = 1" src="${base}/blue">`);
+    const r = await run("launch", "shoot.mjs", page, "--full", "--widths", "390", "--themes", "light", "--wait", "0", "--out", "full-tall", "--json");
+    const pictures = parsed(r).captures[0].files.map((path: string) => {
+      const png = readFileSync(resolve(temp, path)), data = [];
+      for (let at = 8; at < png.length; at += png.readUInt32BE(at) + 12) if (png.toString("latin1", at + 4, at + 8) === "IDAT") data.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+      // A picture's first pixel is stored as it is, after the row's filter byte.
+      return [basename(path), png.readUInt32BE(20), inflateSync(Buffer.concat(data)).subarray(1, 4).toString("hex")];
+    });
+    expect(pictures).toEqual([["390-light.png", 8192, "ff0000"], ["390-light-2.png", 8192, "00ff00"], ["390-light-3.png", 8192, "ffff00"], ["390-light-4.png", 1000, "0000ff"]]);
+  }, 60000);
+
+  test.concurrent("shoot --full captures where a page went while its pictures were loading", async () => {
+    const page = file("full-moves.html", `<!doctype html>${phone}<div style="height:9000px"></div><img alt="" loading="lazy" src="${base}/stall?full-moves">
+      <script>addEventListener("load", () => setTimeout(() => location.replace("${base}/"), 500))</script>`);
+    const r = await run("launch", "shoot.mjs", page, "--full", "--widths", "390", "--themes", "light", "--out", "full-moves", "--json");
+    expect([r.code, parsed(r).captures[0].files.length, parsed(r).captures[0].scrollHeight]).toEqual([0, 1, 844]);
   }, 60000);
 
   test.concurrent("shoot --shift compares every marked region, not the first 80", async () => {
