@@ -118,6 +118,6 @@ if (import.meta.main) {
   writeFileSync(`${statePath}.next`, `${JSON.stringify(next)}\n`);
   writeFileSync(digestPath, count ? `# New since the last scan\n\n${sections.sort().join("\n\n")}\n` : "");
   console.log(JSON.stringify({ new: count, sources: sources.feeds.length + sources.x.length, failed, skipped, digest: digestPath, nextState: `${statePath}.next` }));
-  // Every source failing is an outage of this machine, not a quiet day.
-  if (failed.length === sources.feeds.length + sources.x.length) process.exitCode = 1;
+  // Reading nothing is an outage of this machine, not a quiet day, even when X was skipped rather than tried.
+  if (failed.length && failed.length + skipped.length === sources.feeds.length + sources.x.length) process.exitCode = 1;
 }

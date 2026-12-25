@@ -35,6 +35,23 @@ test("a new source reports its recent window; a known one reports everything uns
   expect(fresh(items, Array.from({ length: 600 }, (_, n) => `id-${n}`), 5_000).map(item => item.id)).toEqual(["new"]);
 });
 
+test("a scan that could read nothing fails, even when X was only skipped", async () => {
+  const home = mkdtempSync(resolve(tmpdir(), "astack-scout-"));
+  const server = Bun.serve({ port: 0, fetch: req => req.url.endsWith("/up") ? new Response("<rss></rss>") : new Response("", { status: 503 }) });
+  try {
+    mkdirSync(resolve(home, "scripts"));
+    copyFileSync(resolve(import.meta.dir, "../scripts/scout.ts"), resolve(home, "scripts/scout.ts"));
+    const scan = async (...paths: string[]) => {
+      writeFileSync(resolve(home, "sources.json"), JSON.stringify({ x: [{ handle: "someone", who: "Someone" }], feeds: paths.map(path => ({ id: path, kind: "feed", url: `http://localhost:${server.port}/${path}` })) }));
+      const run = Bun.spawn([process.execPath, "scripts/scout.ts"], { cwd: home, env: { ...process.env, AUTH_TOKEN: "", CT0: "" }, stdout: "pipe", stderr: "ignore" });
+      const { failed, skipped } = JSON.parse(await new Response(run.stdout).text());
+      return { code: await run.exited, failed, skipped };
+    };
+    expect(await scan("down", "gone")).toEqual({ code: 1, failed: expect.arrayContaining(["down: HTTP 503", "gone: HTTP 503"]), skipped: ["x:someone"] });
+    expect(await scan("up", "gone")).toEqual({ code: 0, failed: ["gone: HTTP 503"], skipped: ["x:someone"] });
+  } finally { server.stop(true); rmSync(home, { recursive: true, force: true }); }
+});
+
 const pkg = (version: string, extra = {}) => JSON.stringify({ name: "astack-skills", version, ...extra });
 const change = (over: Partial<Change> = {}): Change => ({ files: ["skills/ship/SKILL.md", "CHANGELOG.md", "package.json"], added: ["Measure the pipeline before changing it."],
   before: { "package.json": pkg("0.16.3") }, after: { "package.json": pkg("0.16.4") }, knownHosts: new Set(["x.com", "github.com"]), changelog: "# Changelog\n\n## 0.16.4\n\nText.\n", ...over });
