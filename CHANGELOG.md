@@ -23,6 +23,7 @@ Faults in the bundled scripts:
 - `taste` lists the keyframes of every animation on an element, not only the first, and measures more than one width of an address that ends in a `#fragment`.
 - `pdf` no longer reports text meant only for screen readers as cut off, or absolutely placed text that the box around it does not hold.
 - `film --help` says that a page with an infinite animation has to state its length. The script always asked for one.
+- `slop-scan` stops quietly when it is piped into `head`. It used to print a crash trace.
 - `fix-history` leaves out routine dependency updates such as `fix(deps): update vite to v8`. Renovate's titles filled the list of fixes to test: 20 of 20 candidates in Vite's own repository.
 
 The installer:

@@ -288,6 +288,14 @@ test("slop-scan flags every form of an except that only passes, and skips dot fo
   expect(JSON.parse(r.out).scannedFiles).toBe(1);
 });
 
+test("slop-scan piped into a command that stops reading prints no crash and keeps its exit code", () => {
+  const page = fixture("piped.md", "Unlock seamless growth.\n");
+  for (const [args, code] of [["", 0], ["--json", 0], ["--fail-on high", 0], ["--fail-on medium", 2]] as const) {
+    const r = Bun.spawnSync(["bash", "-c", `node "${script("deslop", "slop-scan.mjs")}" "${page}" ${args} | true; exit \${PIPESTATUS[0]}`], { env: process.env });
+    expect([args, r.exitCode, r.stderr.toString()]).toEqual([args, code, ""]);
+  }
+});
+
 test("slop-scan counts a linked file once and survives links that loop", async () => {
   fixture("links/real/a.md", "Delve into it.\n");
   symlinkSync("real", resolve(temp, "links/copy")); symlinkSync("..", resolve(temp, "links/real/up")); symlinkSync("links/real/a.md", resolve(temp, "alias.md"));
