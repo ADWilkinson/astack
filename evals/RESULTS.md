@@ -1,5 +1,20 @@
 # Results
 
+## Skill text cut and corrected, 25 December 2026
+
+Old is the skills at `5c17da8`. New has the same scripts, with repeated text cut and seven instructions corrected. After the runs, review added a line each to `harden`, `context` and `web-graphics`. Four tasks, two fresh Claude Opus agents per version on each, sixteen runs. Each agent got the request, the project and one version of the skill. For each task, one other Opus agent scored the four results without knowing which version made which. It ran the results itself: tests against planted faults, or pages in headless Chrome. Scores are out of 20.
+
+| Task | Skill | Old | New |
+| --- | --- | --- | --- |
+| [harden-ledger](tasks/harden-ledger) | `harden` | 18, 18 | 19, 19 |
+| [menu-motion](tasks/menu-motion) | `web-design` | 18, 18 | 18, 18 |
+| [signup-qa](tasks/signup-qa) | `dogfood` | 20, 18 | 20, 20 |
+| [shift-and-still](tasks/shift-and-still) | `launch`, `web-design` | 19, 18 | 19, 19 |
+
+`harden` lost the most text: its verification reference went, and the rules it needed moved into the skill. The one criterion that separated the arms was the comparison of old and new code. All four runs wrote one, and only the new runs gave it a place to list intended differences.
+
+Two runs per version can show a large loss, not a small one. A point either way is noise. Workers and judges were the same model family, the author wrote the rubrics, and the transcripts are not in this repository. Not covered by a run: `ship`, `context`, `web-graphics`, `deslop` and `astack`, whose changes were checked by reading them against the old text and by running the commands they give.
+
 ## Builder's notes on the screen, 19 December 2026
 
 [Request](tasks/notes-to-screen/prompt.md), [notes](tasks/notes-to-screen/fixture/NOTES.md), [rubric](tasks/notes-to-screen/rubric.md). Six fresh Claude Sonnet 5.5 agents built the same contact import screen, three following `web-design` as released in 0.16.7 and three following the new version. Each page was then run in headless Chrome: untick every row, tick one, press Import, and collect the visible text until the job ended.
