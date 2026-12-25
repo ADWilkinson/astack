@@ -81,6 +81,11 @@ const INSPECT = (selector, minPx) => `(() => {
     (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).slice(0, 2).join(".") : "");
   // Not shown covers an ancestor that print hides or fades out. A display: contents element has no box but its text prints.
   const shown = (el, s) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || s.display === "contents";
+  // A 1px box that hides its overflow holds words for a screen reader. Print never shows them, so none of them is cut.
+  const spoken = el => { for (let up = el; up; up = up.parentElement) {
+    const b = up.getBoundingClientRect();
+    if (b.width <= 1 && b.height <= 1 && getComputedStyle(up).overflowX !== "visible") return true;
+  } return false; };
   const past = (r, box) => r.width > 0 && r.height > 0 && (r.bottom > box.bottom + 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.left < box.left - 1);
   // How much larger or smaller the element paints than its CSS size says. Read from the transforms, because the
   // width of a rotated label is its height.
@@ -99,7 +104,7 @@ const INSPECT = (selector, minPx) => `(() => {
     const spill = [], clip = [], small = [], flagged = new Set();
     for (const el of sheet.querySelectorAll("*")) {
       const s = getComputedStyle(el);
-      if (!shown(el, s) || el.closest("[data-bleed]")) continue;
+      if (!shown(el, s) || el.closest("[data-bleed]") || spoken(el)) continue;
       // Boxes: an image, table or block that leaves the sheet. Report the outermost only.
       if (past(el.getBoundingClientRect(), box) && ![...flagged].some(f => f.contains(el))) {
         flagged.add(el);

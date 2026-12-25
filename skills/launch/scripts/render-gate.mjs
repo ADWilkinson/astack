@@ -52,6 +52,7 @@ Exit 2 is never a pass. Set CHROME_PATH to choose the browser.
 
 const GENERIC = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-sans-serif", "ui-serif",
   "ui-monospace", "ui-rounded", "math", "emoji", "fangsong", "-apple-system", "blinkmacsystemfont", "inherit", "initial"]);
+const FACE_KEY = /^(?:font-?family|font|family|face|display|headings?|headline|titles?|body|text|base|ui|sans|serif|mono|code)$/i;
 
 class Unchecked extends Error {}
 
@@ -104,15 +105,22 @@ const samePostScript = (ps, family) => { const x = norm(ps.split("-")[0]), y = n
 // Brand tokens: the colours written in the token source, and the lead face of each typography entry.
 function readDesign(file) {
   if (!existsSync(file)) throw new Unchecked(`--design not found: ${file}`);
-  const raw = readFileSync(file, "utf8");
+  const raw = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
   const fm = /^---\n([\s\S]*?)\n---/.exec(raw);
   const source = extname(file).toLowerCase() === ".md" ? (fm ? fm[1] : "") : raw;
   const colors = [...new Set([...source.matchAll(/#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\([^()]*\)/gi)].map(m => m[0].toLowerCase()))];
   const fonts = new Set();
   const typo = /(?:^|\n)typography:\s*\n((?:[ \t]+.*\n?)*)/.exec(source);
   if (typo) for (const m of typo[1].matchAll(/^[ \t]+[\w-]+:\s*["']([^"'\n]+)["']/gm)) { const f = lead(m[1]); if (f && !GENERIC.has(f.toLowerCase())) fonts.add(f); }
+  // Without quotes, or in a [list], `text: Inter` is a face but `numerals: tabular` and `scale: [12, 14]` are not. So the
+  // key has to name a face, or the value has to be a stack that ends in a generic family.
+  if (typo) for (const [, key, value] of typo[1].matchAll(/^[ \t]+([\w-]+):[ \t]+([^\s"'#].*)$/gm)) {
+    const stack = value.replace(/\s#.*$/, "").replace(/^\[|\]\s*$/g, "").trim(), f = lead(stack);
+    const last = stack.split(",").at(-1).replace(/["']/g, "").trim().toLowerCase();
+    if (f && !GENERIC.has(f.toLowerCase()) && (GENERIC.has(last) || (FACE_KEY.test(key) && /^\p{Lu}/u.test(f) && !/\d(?:px|rem|em|pt|%)/.test(stack)))) fonts.add(f);
+  }
   for (const m of source.matchAll(/(?:font-family|--font[\w-]*)\s*:\s*([^;}\n]+)/gi)) { const f = lead(m[1]); if (f && !GENERIC.has(f.toLowerCase()) && !f.startsWith("var(")) fonts.add(f); }
-  for (const m of source.matchAll(/"(?:fontFamily|family|font)"\s*:\s*"([^"]+)"/g)) { const f = lead(m[1]); if (f && !GENERIC.has(f.toLowerCase())) fonts.add(f); }
+  for (const m of source.matchAll(/"(?:fontFamily|family|font)"\s*:\s*\[?\s*"([^"]+)"/g)) { const f = lead(m[1]); if (f && !GENERIC.has(f.toLowerCase())) fonts.add(f); }
   if (!colors.length && !fonts.size) throw new Unchecked(`--design has no colour or font tokens: ${file}`);
   return { colors, fonts: [...fonts] };
 }

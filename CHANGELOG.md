@@ -12,6 +12,10 @@ Faults in the bundled scripts:
 - `iso` makes the drawing larger when a label would run past its edge. A drawing whose labels fit keeps its size.
 - `shoot`, `render-gate`, `taste`, `film` and `pdf` open a local `card.html?theme=dark` or `card.html#dark`. They used to look for a website called `card.html`.
 - `fi frame` refuses a frame that is not a number. It used to draw frame 0.
+- `fi` works on Windows, and from a folder with `#` or `%` in its name.
+- `render-gate` reads a `DESIGN.md` with Windows line endings, and faces written without quotes (`text: Inter, sans-serif`) or as a list (`"fontFamily": ["Inter"]`). It used to skip the font check for those without saying so, so a page in another face can fail now.
+- `taste` lists the keyframes of every animation on an element, not only the first, and measures more than one width of an address that ends in a `#fragment`.
+- `pdf` no longer reports text meant only for screen readers as cut off.
 
 ## 0.17.0
 

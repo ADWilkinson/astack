@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { launch } from "./chrome.mjs";
 
 const HELP = `Usage:
@@ -154,7 +155,8 @@ const refused = [];
 async function serve() {
   const strip = await stripper();
   const roots = [dirname(mod), process.cwd()].map(r => r.endsWith(sep) ? r : r + sep);
-  const fsUrl = p => "/@fs" + p.split(sep).join("/");
+  // As a file URL has it, so a drive letter gets its slash and a # or % in a folder name is escaped.
+  const fsUrl = p => "/@fs" + pathToFileURL(p).pathname;
   const server = createServer((req, res) => {
     const url = new URL(req.url, "http://fi");
     const send = (type, body, code = 200) => {
@@ -164,7 +166,9 @@ async function serve() {
     if (url.pathname === "/") return send("text/html", '<!doctype html><body style="margin:0"><script type="module" src="/__fi.js"></script>');
     if (url.pathname === "/__fi.js") return send("text/javascript", ENTRY(fsUrl(mod), fsUrl(kit)));
     if (!url.pathname.startsWith("/@fs/")) return send("text/plain", "not found", 404);
-    const want = resolve(decodeURIComponent(url.pathname.slice(4)));
+    let want;
+    try { want = resolve(fileURLToPath(`file://${url.pathname.slice(4)}`)); }
+    catch { return send("text/plain", `not a file path: ${url.pathname}`, 400); }
     if (!roots.some(r => want.startsWith(r))) return send("text/plain", "outside the project", 403);
     const hit = [want, `${want}.ts`, `${want}.js`, `${want}.mjs`, join(want, "index.ts")].find(p => existsSync(p) && statSync(p).isFile());
     if (!hit) return send("text/plain", `no module ${want}`, 404);
