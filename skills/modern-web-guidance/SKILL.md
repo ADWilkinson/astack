@@ -7,7 +7,7 @@ description: "Consult pinned web guides for an explicit browser-capability or co
 
 Use Google's guides to choose a browser feature and its fallback before writing frontend code. Keep the product's existing design, components, browser targets and behavior contract.
 
-`<skill-dir>` means this skill's folder. Its [runner](scripts/modern-web.mjs) uses Node 22+, downloads `modern-web-guidance@1.0.3` through npm when needed, and disables upstream telemetry. It permits search, retrieval, listing and local scanning. Installing astack does not download or execute the upstream package.
+`<skill-dir>` means this skill's folder. Its [runner](scripts/modern-web.mjs) uses Node 22+, downloads `modern-web-guidance@1.0.5` through npm when needed, and disables upstream telemetry. It permits search, retrieval, listing and local scanning. Installing astack does not download or execute the upstream package.
 
 Guides link to each other with an `npx … modern-web-guidance@latest retrieve "<id>"` command. Retrieve that id with this runner instead: the upstream command is unpinned and sends telemetry.
 

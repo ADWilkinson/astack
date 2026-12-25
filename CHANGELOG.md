@@ -1,12 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.18.0
+
+Global installs follow `CLAUDE_CONFIG_DIR`, a full install stays full, and more than a dozen faults are fixed in the bundled scripts.
 
 - `web-design` names one more tell: a coloured tab or notch sticking out of a card's top edge. From birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb).
 - Seven instructions told an agent something wrong. `context` gave a pull request command that `gh` refuses to run, and an issue command that leaves out the title and first post when its output is piped. Both work now, and it also fetches the comments on lines of code. `launch`'s contact sheet covers the whole film instead of its first seven seconds. `web-graphics` checks a share card with `render-gate`, which catches a missing font; `shoot` passes it. `web-design` no longer says loading regions stop at eighty, says when `--shift` really exits 2, and points at the exceptions to its 300ms rule.
 - The skills say less twice. Many rules that a skill repeated in its own reference are stated once, and `deslop` keeps its code patterns in a file of their own, so a writing task no longer loads them.
 - The package no longer carries the installer's source next to the built copy.
 - `ship`'s guide to faster CI gives every run outside a pull request its own `concurrency` group. With the example it used to give, a newer push cancelled a run that was still waiting, so that commit was never checked.
+- The web guides come from Google's `modern-web-guidance` 1.0.5, up from 1.0.3. It adds guides for ratings, skeletons and element shapes, and renames `interest-triggered-tooltips` to `tooltip`. `legacy-scan --json` now lists the scanned paths as `targets` where it had `targetDir`.
 - `web-graphics` checks the width of ASCII art in characters. On macOS the command it used to give counted bytes, so it reported different widths for lines that match.
 
 Faults in the bundled scripts:
@@ -30,6 +33,7 @@ Faults in the bundled scripts:
 
 The installer:
 
+- `--scope global` puts Claude's skills in the `skills` folder of `CLAUDE_CONFIG_DIR` when that is set, which is where Claude Code reads them. They used to go to `~/.claude/skills`, so a second account got nothing while `status` said everything matched. Accounts whose `skills` folder links to `~/.claude/skills` work as before. Copies already in `~/.claude/skills` are left alone, and `status` and `update` say when astack is only there.
 - `status`, `install` and `update` recognise a copy nobody edited when it sits on an exFAT or FAT disk or under WSL's `/mnt/c`, has the `._` files macOS leaves on such disks, or came from Git with Windows line endings. Every skill there used to read as `modified`, so nothing upgraded without `--force`. A copy with any other change still reads as `modified` and is not overwritten.
 - After a full install, `install --skill deslop` keeps the install full, so `update` still adds the skills new releases bring. It used to turn it into an install of `deslop` alone, and `update` listed the new skills as `available` without adding them. To narrow a full install on purpose, see [Upgrading](docs/installation.md#upgrading).
 - `update` adds new skills to a full install from before 0.16.0 again. Since 0.16.1 it had treated one as a selected install and recorded it that way. If you updated such an install since, run `update` and then `install`, both with your own `--agent`, once.

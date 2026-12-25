@@ -24,6 +24,6 @@ Review any candidate against its source and compatibility need. A dialog impleme
 ## Source and maintenance
 
 - Guidance: [GoogleChrome/modern-web-guidance](https://github.com/GoogleChrome/modern-web-guidance), stewarded by the Chrome, Edge, Firefox and MDN teams and the web community.
-- Upstream release: `modern-web-guidance@1.0.3`, Node 22+, [commit `9eb7c2884b645e85d6da1731fcaa96f5146f01a6`](https://github.com/GoogleChrome/modern-web-guidance/tree/9eb7c2884b645e85d6da1731fcaa96f5146f01a6).
-- Upstream code and guides: [Apache-2.0 licence](https://github.com/GoogleChrome/modern-web-guidance/blob/9eb7c2884b645e85d6da1731fcaa96f5146f01a6/LICENSE); the npm archive retains its licence and third-party notices. This astack procedure and runner are original MIT-licensed integration code; upstream guides are retrieved rather than copied into astack.
+- Upstream release: `modern-web-guidance@1.0.5`, Node 22+, [commit `f86bda736bdb4cf7391e097b74adb0c2c8b700d0`](https://github.com/GoogleChrome/modern-web-guidance/tree/f86bda736bdb4cf7391e097b74adb0c2c8b700d0).
+- Upstream code and guides: [Apache-2.0 licence](https://github.com/GoogleChrome/modern-web-guidance/blob/f86bda736bdb4cf7391e097b74adb0c2c8b700d0/LICENSE); the npm archive retains its licence and third-party notices. This astack procedure and runner are original MIT-licensed integration code; upstream guides are retrieved rather than copied into astack.
 - Documentation: [Chrome for Developers](https://developer.chrome.com/docs/modern-web-guidance).

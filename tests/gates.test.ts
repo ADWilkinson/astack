@@ -426,5 +426,5 @@ test("modern-web runs npm's own npx on Windows", async () => {
   fixture("npm folder/node_modules/npm/bin/npx-cli.js", "console.log(JSON.stringify({ args: process.argv.slice(2), telemetry: process.env.DISABLE_TELEMETRY })); process.exitCode = 7;");
   const r = await node(search, { PATH: `${npm}${delimiter}${process.env.PATH}`, DISABLE_TELEMETRY: "0" });
   expect([r.code, r.err]).toEqual([7, ""]);
-  expect(parsed(r)).toEqual({ args: ["--yes", "--ignore-scripts", "--package=modern-web-guidance@1.0.3", "--", "modern-web-guidance", "search", 'a "dialog" & echo %PATH%'], telemetry: "1" });
+  expect(parsed(r)).toEqual({ args: ["--yes", "--ignore-scripts", "--package=modern-web-guidance@1.0.5", "--", "modern-web-guidance", "search", 'a "dialog" & echo %PATH%'], telemetry: "1" });
 });
