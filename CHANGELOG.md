@@ -3,8 +3,8 @@
 ## Unreleased
 
 - `web-design` names one more tell: a coloured tab or notch sticking out of a card's top edge. From birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb).
-- Seven instructions told an agent something wrong. `context` now fetches a pull request's review comments, which `gh` refuses to print alongside `--json`, and an issue's title and first post, which `gh` leaves out when its output is piped. `launch`'s contact sheet covers the whole film instead of its first seven seconds. `web-graphics` checks a share card with `render-gate`, which catches a missing font; `shoot` passes it. `web-design` no longer says loading regions stop at eighty, says when `--shift` really exits 2, and points at the exceptions to its 300ms rule.
-- The skills say less twice. Rules that a skill repeated in its own reference are stated once, and `deslop` keeps its code patterns in a file of their own, so a writing task no longer loads them.
+- Seven instructions told an agent something wrong. `context` gave a pull request command that `gh` refuses to run, and an issue command that leaves out the title and first post when its output is piped. Both work now, and it also fetches the comments on lines of code. `launch`'s contact sheet covers the whole film instead of its first seven seconds. `web-graphics` checks a share card with `render-gate`, which catches a missing font; `shoot` passes it. `web-design` no longer says loading regions stop at eighty, says when `--shift` really exits 2, and points at the exceptions to its 300ms rule.
+- The skills say less twice. Many rules that a skill repeated in its own reference are stated once, and `deslop` keeps its code patterns in a file of their own, so a writing task no longer loads them.
 - The package no longer carries the installer's source next to the built copy.
 
 Faults in the bundled scripts:

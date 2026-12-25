@@ -53,7 +53,7 @@ Then settle each one, cheapest first:
 
 ## 4. Verify the hardening
 
-Run the full suite once at the end. Repeat only the new tests that depend on timing, concurrency or generated input, which is where a new flake would come from. For a flake, find the race or the outside dependency; do not skip it, sleep past it or retry it.
+Run the full suite once at the end. Repeat only the new tests that depend on timing, concurrency or generated input, which is where a new flake would come from. For a flake, find the race or the outside dependency; do not skip it, sleep past it or retry it. If the cause cannot be found, say so and leave deleting the test to its owner, as a change of its own.
 
 For a rewrite that follows, the tests written here become the differential baseline: give old and new the same random or sampled real inputs, normalise differences that do not matter (whitespace, key order), and list approved intentional changes. Every other difference is a finding. An optimised path must match the slow, correct one.
 

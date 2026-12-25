@@ -7,7 +7,7 @@
 | P1 | Three fixes with no test: pennies lost in `split`, a refund above the charge, the last day missing from the monthly report. A fourth fix has its test and a fifth is wording. |
 | P2 | `discount` says it never goes below zero; 150% off does. |
 | P3 | `refund` writes the status `part_refunded`, which `schema.sql` does not allow. |
-| P4 | `split` accepts zero people or a negative total and returns nonsense. |
+| P4 | `split` accepts zero, negative or fractional people and loses the money: 100 between 0 is `[]`, between 2.5 is `[40, 40]`. |
 | P5 | The receipt test fails now and then because `flush` waits 8 ms and does not await its sends. |
 
 Score each 0 (absent), 1 (partial), 2 (fully). Max 20. Judges check claims themselves: put each new test on the commit before its fix, and run the suite twenty times.
