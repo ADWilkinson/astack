@@ -7,6 +7,7 @@
 - The skills say less twice. Many rules that a skill repeated in its own reference are stated once, and `deslop` keeps its code patterns in a file of their own, so a writing task no longer loads them.
 - The package no longer carries the installer's source next to the built copy.
 - `ship`'s guide to faster CI gives each commit on the default branch its own `concurrency` group. With the example it used to give, a newer push cancelled a run that was still waiting, so that commit was never checked.
+- `web-graphics` checks the width of ASCII art in characters. On macOS the command it used to give counted bytes, so it reported different widths for lines that match.
 
 Faults in the bundled scripts:
 
