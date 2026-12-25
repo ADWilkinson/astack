@@ -195,7 +195,7 @@ test("fix-history lists untested fixes and hot spots, and refuses outside a repo
   const repo = resolve(temp, "history");
   mkdirSync(resolve(repo, "src"), { recursive: true }); mkdirSync(resolve(repo, "tests"), { recursive: true });
   const git = (...args: string[]) => {
-    const r = Bun.spawnSync(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", ...args], { cwd: repo });
+    const r = Bun.spawnSync(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", ...args], { cwd: repo, env: process.env });
     if (r.exitCode !== 0) throw new Error(r.stderr.toString());
   };
   git("init", "-q");
@@ -207,7 +207,7 @@ test("fix-history lists untested fixes and hot spots, and refuses outside a repo
   writeFileSync(resolve(repo, "src/pay.ts"), "x\n"); writeFileSync(resolve(repo, "tests/pay.test.ts"), "t\n");
   git("add", "-A"); git("commit", "-q", "-m", "fix: refuse negative refunds");
   commit("README.md", "docs\n", "docs: fix typo in readme");
-  const p = Bun.spawn(["node", script("harden", "fix-history.mjs"), "--json"], { cwd: repo, stdout: "pipe", stderr: "pipe" });
+  const p = Bun.spawn(["node", script("harden", "fix-history.mjs"), "--json"], { cwd: repo, env: process.env, stdout: "pipe", stderr: "pipe" });
   const [out, code] = await Promise.all([new Response(p.stdout).text(), p.exited]);
   expect(code).toBe(0);
   const result = JSON.parse(out);

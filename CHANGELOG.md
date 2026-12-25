@@ -6,6 +6,8 @@
 - Seven instructions told an agent something wrong. `context` gave a pull request command that `gh` refuses to run, and an issue command that leaves out the title and first post when its output is piped. Both work now, and it also fetches the comments on lines of code. `launch`'s contact sheet covers the whole film instead of its first seven seconds. `web-graphics` checks a share card with `render-gate`, which catches a missing font; `shoot` passes it. `web-design` no longer says loading regions stop at eighty, says when `--shift` really exits 2, and points at the exceptions to its 300ms rule.
 - The skills say less twice. Many rules that a skill repeated in its own reference are stated once, and `deslop` keeps its code patterns in a file of their own, so a writing task no longer loads them.
 - The package no longer carries the installer's source next to the built copy.
+- `ship`'s guide to faster CI gives every run outside a pull request its own `concurrency` group. With the example it used to give, a newer push cancelled a run that was still waiting, so that commit was never checked.
+- `web-graphics` checks the width of ASCII art in characters. On macOS the command it used to give counted bytes, so it reported different widths for lines that match.
 
 Faults in the bundled scripts:
 
@@ -14,6 +16,7 @@ Faults in the bundled scripts:
 - `slop-scan` flags `except Exception as e:`, `except (KeyError, ValueError):` and `except json.JSONDecodeError:` when all they do is `pass`, on the same line or the next. A `--fail-on medium` gate can fail on code it used to pass.
 - `iso` makes the drawing larger when a label looks too long for it. The width is an estimate, because the page picks the face.
 - `shoot`, `render-gate`, `taste`, `film` and `pdf` open a local `card.html?theme=dark` or `card.html#dark`. They used to look for a website called `card.html`.
+- `shoot` captures an SVG at its own size at phone widths. It used to shrink the drawing to about a third and ask for a viewport tag, which an SVG cannot have.
 - `fi frame` refuses a frame that is not a number. It used to draw frame 0.
 - `fi` works on Windows, and from a folder with `#` or `%` in its name.
 - `render-gate --design` reads the faces of a `DESIGN.md` with Windows line endings, no quotes, quotes inside quotes, lists, or values such as `Futura 700`. It used to skip the font check without saying so, or fail a sound page because it had read only some of the faces. A page in the wrong face can fail now. When a file names a face it cannot follow, such as `var(--body)` with no definition, the report says the fonts were not compared.

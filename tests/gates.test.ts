@@ -213,7 +213,7 @@ test("pr-state --watch does not report old comments as new when GraphQL comes ba
 test("pr-state reads a repository name with a dot, and explains a missing gh and a bad --repo", async () => {
   const repo = resolve(temp, "checkout");
   mkdirSync(repo);
-  for (const args of [["init", "-q"], ["remote", "add", "origin", "https://github.com/acme/next.js.git"]]) Bun.spawnSync(["git", ...args], { cwd: repo });
+  for (const args of [["init", "-q"], ["remote", "add", "origin", "https://github.com/acme/next.js.git"]]) Bun.spawnSync(["git", ...args], { cwd: repo, env: process.env });
   const rest = parsed(await pr({ checks: [failed, passed] }, ["7", "--json"], { PR_STATE_FORCE_REST: "1" }, repo));
   expect(rest).toMatchObject({ owner: "acme", name: "next.js", checks: { total: 1, failed: [] } });
   const missing = await pr({}, ["7"], { PATH: resolve(process.execPath, "..") + ":" + resolve(Bun.which("node")!, "..") });
@@ -299,7 +299,7 @@ test("slop-scan counts a linked file once and survives links that loop", async (
 test("fix-history sees a test outside --path and a name git would quote, and skips documentation fixes", async () => {
   const repo = resolve(temp, "fixes");
   mkdirSync(repo);
-  const git = (...args: string[]) => { const r = Bun.spawnSync(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", ...args], { cwd: repo }); if (r.exitCode) throw new Error(r.stderr.toString()); };
+  const git = (...args: string[]) => { const r = Bun.spawnSync(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", ...args], { cwd: repo, env: process.env }); if (r.exitCode) throw new Error(r.stderr.toString()); };
   git("init", "-q");
   const commit = (subject: string, ...files: string[]) => { for (const file of files) fixture(`fixes/${file}`, subject); git("add", "-A"); git("commit", "-q", "-m", subject); };
   commit("fix: round the total", "src/total.ts", "tests/total.test.ts");
