@@ -11,7 +11,7 @@ Validates the catalogue, all four plugin manifests, versions, picker metadata, t
 - `tests/package.test.ts`: the validator rejects broken packages (bad metadata, missing or escaping links, version drift).
 - `tests/install.test.ts`: the installer against throwaway projects (conflicts, `--force`, symlinks, the compiled Node build).
 - `tests/self-improve.test.ts`: the daily run's gate and source scan, and a whole release against stand-ins for npm and GitHub.
-- `tests/clean-env.ts` runs before every file and drops `GIT_` and `ASTACK_` variables, so a test started from a Git hook cannot write to your repository.
+- `tests/clean-env.ts` drops `GIT_` and `ASTACK_` variables, so a test started from a Git hook cannot write to your repository. Import it, or `tests/helpers.ts`, first in a test file that runs `git`, and give each command `env: process.env`.
 - `scripts/smoke.ts`: packs the CLI, installs the tarball offline into a temporary project, compares both installed client views byte for byte and runs every installed script's help.
 - `evals/tasks/modern-web/runner-contract.mjs`: the web-guidance runner's pinned version, telemetry setting and path limits.
 

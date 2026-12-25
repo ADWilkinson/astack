@@ -1,3 +1,4 @@
+import "./clean-env";
 import { afterEach, expect, test } from "bun:test";
 import { cpSync, existsSync, linkSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
