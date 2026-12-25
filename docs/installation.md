@@ -30,7 +30,7 @@ Three differences do not count as edits, because a disk or Git makes them withou
 
 An unedited copy from a later release than the package you ran is `newer`. Update leaves it and exits with an error, because the usual cause is an old package in the `npx` cache: run `npx astack-skills@latest`. To go back on purpose, name the version and pass `--force`.
 
-If the last install selected all skills, update adds missing catalogue skills. For a selected install, it reports missing skills as `available`. Use `status` to see which copies can be upgraded. Add `--json` to any of these commands for machine-readable output.
+After a full install, update adds missing catalogue skills, even if you later installed one of them by name with `--skill`. For a selected install, it reports missing skills as `available`. Each agent folder and scope keeps its own choice. To go from a full install to a selected one, delete that folder's `.astack-receipt.json` and the skills you don't want, then run `install --skill` with the ones you keep. Use `status` to see which copies can be upgraded. Add `--json` to any of these commands for machine-readable output.
 
 Doctor checks local tools and lists the receipt version and skill counts for each project and global destination. It reports whether GitHub CLI has a local credential; it makes no network call, so it does not validate that credential online. Use `--strict` to fail when Node 22+ or Chrome is unavailable.
 

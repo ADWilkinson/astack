@@ -31,6 +31,7 @@ Faults in the bundled scripts:
 The installer:
 
 - `status`, `install` and `update` recognise a copy nobody edited when it sits on an exFAT or FAT disk or under WSL's `/mnt/c`, has the `._` files macOS leaves on such disks, or came from Git with Windows line endings. Every skill there used to read as `modified`, so nothing upgraded without `--force`. A copy with any other change still reads as `modified` and is not overwritten.
+- After a full install, `install --skill deslop` keeps the install full, so `update` still adds the skills new releases bring. It used to turn it into an install of `deslop` alone, and `update` listed the new skills as `available` without adding them. To narrow a full install on purpose, see [Upgrading](docs/installation.md#upgrading).
 - `update` adds new skills to a full install from before 0.16.0 again. Since 0.16.1 it had treated one as a selected install and recorded it that way. If you updated such an install since, run `update` and then `install`, both with your own `--agent`, once.
 
 ## 0.17.0

@@ -730,6 +730,25 @@ test("update previews without writing and adds new skills only for an all select
   expect(existsSync(resolve(f.project, ".agents/skills/new-skill"))).toBe(false);
   expect(JSON.parse(readFileSync(path, "utf8")).selection).toBe("all");
 });
+test("installing one skill by name keeps a full install full, and a selected one selected", () => {
+  // The last row is a copy of one skill from before receipts: nothing says the rest was wanted.
+  for (const [first, keepReceipt, selection] of [[[], true, "all"], [["--skill", "ship"], true, ["ship"]], [["--skill", "ship"], false, ["ship"]]] as const) {
+    const f = fixture();
+    const parent = resolve(f.project, ".claude/skills");
+    const path = resolve(parent, ".astack-receipt.json");
+    expect(runCLI(["install", "--agent", "claude", ...first], f.runtime).code).toBe(0);
+    if (!keepReceipt) rmSync(path);
+    expect(runCLI(["install", "--agent", "claude", "--skill", "ship"], f.runtime).code).toBe(0);
+    expect(JSON.parse(readFileSync(path, "utf8")).selection).toEqual(selection);
+    const catalogue = JSON.parse(readFileSync(resolve(f.pkg, "catalog.json"), "utf8"));
+    catalogue.skills.push({ name: "new-skill", summary: "A skill added to the package" });
+    writeFileSync(resolve(f.pkg, "catalog.json"), JSON.stringify(catalogue));
+    mkdirSync(resolve(f.pkg, "skills/new-skill"));
+    newRelease(f, ["new-skill"]);
+    expect(runCLI(["update", "--agent", "claude"], f.runtime).code).toBe(0);
+    expect(existsSync(resolve(parent, "new-skill"))).toBe(selection === "all");
+  }
+});
 test("cursor uses its own project and global folders and stays out of all", () => {
   const f = fixture();
   expect(runCLI(["install", "--agent", "all"], f.runtime).code).toBe(0);
