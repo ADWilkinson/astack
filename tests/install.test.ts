@@ -580,12 +580,19 @@ for (const [disk, disguise] of Object.entries(disks)) {
     disguise(ship);
     expect(status()).toBe("matching");
     expect(runCLI(["install", "--agent", "claude"], f.runtime).code).toBe(0);
+    // Asking for a fresh copy still gets one.
+    const installed = () => snapshot(ship).files.map(file => [file.path, file.data.toString("latin1"), file.mode & 0o111]);
+    expect(runCLI(["install", "--agent", "claude", "--skill", "ship", "--force"], f.runtime).code).toBe(0);
+    const fresh = snapshot(resolve(f.pkg, "skills/ship")).files.map(file => [file.path, file.data.toString("latin1"), file.mode & 0o111]);
+    expect(installed()).toEqual(fresh);
+    disguise(ship);
     const history = recorded(f);
     newRelease(f);
     expect(status()).toBe("upgrade");
-    // With no receipt, and a new release that dropped an executable bit as 0.17.0 did, only the recorded hashes know this copy.
+    // With no receipt, and a new release that dropped an executable bit as 0.17.0 did and set another, only the recorded hashes know this copy.
     rmSync(resolve(dirname(ship), ".astack-receipt.json"));
     chmodSync(resolve(f.pkg, "skills/ship/scripts/example.sh"), 0o644);
+    chmodSync(resolve(f.pkg, "skills/ship/references/details.md"), 0o755);
     history();
     expect(status()).toBe("upgrade");
     const update = runCLI(["update", "--agent", "claude"], f.runtime);
@@ -608,6 +615,7 @@ for (const [disk, disguise] of Object.entries(disks)) {
       "one letter in a reference": change("references/details.md", "complete", "completE"),
       "one space at the end of a line": change("SKILL.md", "name: ship", "name: ship "),
       "one blank line": change("references/details.md", "Keep", "\nKeep"),
+      "one carriage return inside a line": change("references/details.md", "Keep", "Ke\rep"),
       "one deleted letter in a script": change("scripts/example.sh", "exit 0", "exit "),
       "one byte of an image": change("assets/pixel.bin", "\x80", "\x81"),
       "line endings written into a binary file": change("assets/lines.bin", "\n", "\r\n"),

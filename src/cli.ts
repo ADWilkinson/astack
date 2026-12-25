@@ -590,7 +590,7 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
       }
       if (status === "missing" && (!updating || installation.receipt?.selection === "all" || legacyAll.has(installation)))
         return { ...skill, action: "install" };
-      if ((status === "upgrade" && updating) || (differs && options.force && skill.existing?.isDirectory()))
+      if ((status === "upgrade" && updating) || (options.force && skill.existing?.isDirectory() && skill.installedHash !== skill.hash))
         return { ...skill, action: "replace" };
       return { ...skill, action: "skip" };
     });
