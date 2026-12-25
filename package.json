@@ -13,7 +13,7 @@
     "check:tests": "bun test --parallel --timeout 30000 tests/package.test.ts tests/install.test.ts tests/self-improve.test.ts",
     "check:web": "node evals/tasks/modern-web/runner-contract.mjs",
     "smoke": "bun scripts/smoke.ts",
-    "test": "bun test --parallel --timeout 60000",
+    "test": "bun test --parallel --max-concurrency 4 --timeout 60000",
     "validate": "bun scripts/check.ts",
     "metadata": "bun scripts/metadata.ts",
     "pack": "bun scripts/pack.ts",
