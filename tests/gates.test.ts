@@ -294,6 +294,10 @@ test("slop-scan piped into a command that stops reading prints no crash and keep
     const r = Bun.spawnSync(["bash", "-c", `node "${script("deslop", "slop-scan.mjs")}" "${page}" ${args} | true; exit \${PIPESTATUS[0]}`], { env: process.env });
     expect([args, r.exitCode, r.stderr.toString()]).toEqual([args, code, ""]);
   }
+  // A reader that does not stop gets everything, past what a pipe holds at once.
+  const long = fixture("long.md", "Unlock seamless growth.\n\n".repeat(3000));
+  const all = Bun.spawnSync(["bash", "-c", `node "${script("deslop", "slop-scan.mjs")}" "${long}" --json --fail-on medium | (sleep 0.3; cat); exit \${PIPESTATUS[0]}`], { env: process.env });
+  expect([all.exitCode, JSON.parse(all.stdout.toString()).scannedFiles]).toEqual([2, 1]);
 });
 
 test("slop-scan counts a linked file once and survives links that loop", async () => {
@@ -316,9 +320,10 @@ test("fix-history sees a test outside --path and a name git would quote, and ski
   commit("docs(site): fix a crash note", "src/notes.ts");
   commit("fix(deps): update dependency left-pad to v2", "src/pad.ts");
   commit("fix(deps): bump the parser to stop a crash", "src/parse.ts", "tests/parse.test.ts");
+  commit("fix(deps): pin the reader, 3.1 drops rows", "src/read.ts", "tests/read.test.ts");
   for (const args of [[], ["--path", "src"]]) {
     const r = parsed(await node([script("harden", "fix-history.mjs"), ...args, "--json"], {}, repo));
-    expect(r).toMatchObject({ fixes: 3, fixesWithTests: 3, candidates: [] });
+    expect(r).toMatchObject({ fixes: 4, fixesWithTests: 4, candidates: [] });
   }
   // The words that mark a chore also turn up in what a real fix was about.
   const real = ["Stop crash when the route prefix is empty", "Crash on unknown date format", "Orders: fixed a lost suffix", "Regression in changelog parser"];

@@ -48,7 +48,7 @@ const FIX = /^(fix|hotfix|bugfix)(\([^)]*\))?!?:|\b(fix(es|ed)?|bug|bugs|regress
 // A tidy-up rather than a bug. A subject that also says crash, bug, hotfix or regression is a bug, unless it is about docs, a fixture or a typo.
 const NOT_FIX = /\b(fixture|typo)\b|\bdocs?(\([^)]*\))?!?:|^(?!.*\b(bugs?|regression|hotfix|crash(es|ed)?)\b).*\b(lint|format(ting)?|readme|changelog)\b/i;
 // Renovate and others title a routine update "fix(deps): update ...". Nothing in the repository was broken, unless the subject says so.
-const UPDATE = /^\w+ ?\((dev-?)?deps(-dev)?\)!?: *(update|bump|upgrade|pin|roll)\b(?!.*\b(bugs?|regression|hotfix|crash(es|ed)?)\b)/i;
+const UPDATE = /^\w+ ?\((dev-?)?deps(-dev)?\)!?: *(update|bump|upgrade)\b(?!.*\b(bugs?|regression|hotfix|crash(es|ed)?|to fix)\b)/i;
 const TEST = /(^|\/)(tests?|__tests__|specs?|e2e|cypress|playwright)\/|\.(test|spec)\.[cm]?[jt]sx?$|_test\.(go|py|rb|exs?)$|(^|\/)test_[^/]+\.py$|Tests?\.(swift|kt|java|cs)$/i;
 const SKIP = /(^|\/)(package-lock\.json|bun\.lockb?|yarn\.lock|pnpm-lock\.yaml|Cargo\.lock|go\.sum|CHANGELOG\.md)$|\.(md|mdx|txt|png|jpe?g|svg|gif|webp|lock)$/i;
 

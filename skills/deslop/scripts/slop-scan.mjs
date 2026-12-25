@@ -215,4 +215,4 @@ else {
   if (why.size) { process.stdout.write("\nWhy these matter:\n"); for (const [k, v] of why) process.stdout.write(`  ${k}: ${v}\n`); }
   process.stdout.write(`\nScanned ${scanned.size} ${scanned.size === 1 ? "file" : "files"}, ${results.length} with findings: ${counts.high ?? 0} high, ${counts.medium ?? 0} medium, ${counts.info ?? 0} info. Read each hit in context before changing it.\n`);
 }
-if (failed) process.exit(2);
+if (failed) process.exitCode = 2; // process.exit would drop what a pipe has not taken yet
