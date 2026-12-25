@@ -119,7 +119,7 @@ async function start(path, name, flags) {
   } catch (e) { await close(); throw e; }
 }
 
-// A new tab. `issues` collects what the page reported; `send` and `on` are the raw protocol.
+// A new tab. `issues` collects what the page reported; `send` is the raw protocol.
 async function openTab(port) {
   const tab = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT", signal: AbortSignal.timeout(START_MS) })).json();
   const socket = new WebSocket(tab.webSocketDebuggerUrl);
@@ -188,5 +188,5 @@ async function openTab(port) {
   const screenshot = async (params = { format: "png" }) => Buffer.from((await send("Page.captureScreenshot", params)).data, "base64");
 
   for (const domain of ["Page", "Runtime", "Network"]) await send(`${domain}.enable`);
-  return { send, on: listen => listeners.push(listen), issues, open, evaluate, fontsReady, screenshot, close: () => socket.close() };
+  return { send, issues, open, evaluate, fontsReady, screenshot, close: () => socket.close() };
 }

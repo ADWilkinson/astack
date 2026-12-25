@@ -189,7 +189,8 @@ async function capture(cdp, o, width, theme) {
       if (!visible(el) || el.closest("pre,code") || (el.parentElement && el.parentElement.innerText.trim() === el.innerText.trim() && el.parentElement.matches("h1,h2,h3,h4,p,li,button,a,figcaption,blockquote,dd,td,th,label")) || [...el.children].some(c => /^(P|DIV|UL|OL|H[1-6])$/.test(c.tagName))) continue;
       // Line boxes from text nodes only; element boxes (inline-blocks, links) would distort the widths.
       const rects = [], tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      for (let t; (t = tw.nextNode());) { if (!t.textContent.trim()) continue;
+      let tail = null;
+      for (let t; (t = tw.nextNode());) { if (!t.textContent.trim()) continue; tail = t;
         const rr = document.createRange(); rr.selectNodeContents(t); rects.push(...rr.getClientRects()); }
       const lines = [];
       for (const r of rects) {
@@ -203,9 +204,6 @@ async function capture(cdp, o, width, theme) {
       const words = el.innerText.trim().split(/\\s+/), lastWidth = last.right - last.left;
       // Measure the real width of the last word, so a one-word last line is caught on any type size.
       let lastWord = 0;
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      let node, tail = null;
-      while ((node = walker.nextNode())) if (node.textContent.trim()) tail = node;
       if (tail) {
         const text = tail.textContent.replace(/\\s+$/, ""), start = Math.max(text.search(/\\S+$/), 0);
         const r = document.createRange(); r.setStart(tail, start); r.setEnd(tail, text.length);

@@ -137,9 +137,8 @@ function digestPage(top, painted, rgba) {
       add(fonts, face, own);
       const key = `${face} · ${s.fontWeight} · ${px(s.fontSize)}/${s.lineHeight === "normal" ? "normal" : px(s.lineHeight)} · ${s.letterSpacing === "normal" ? "0" : s.letterSpacing}${s.textTransform !== "none" ? " · " + s.textTransform : ""}`;
       const sample = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join(" ").slice(0, 60);
-      const e = types.get(key);
-      add(types, key, own, { face, weight_: s.fontWeight, size: px(s.fontSize), roles: {}, sample });
-      const t = types.get(key); t.roles[roleOf(el)] = (t.roles[roleOf(el)] ?? 0) + own; if (!e) t.sample = sample;
+      add(types, key, own, { size: px(s.fontSize), roles: {}, sample });
+      const t = types.get(key); t.roles[roleOf(el)] = (t.roles[roleOf(el)] ?? 0) + own;
       add(inks, hex(s.color), own);
     }
     const bg = hex(s.backgroundColor);

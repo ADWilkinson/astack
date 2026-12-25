@@ -25,7 +25,7 @@ Suppress deliberate examples with "slop-scan: ignore-line" on the line, or
 const PROSE_EXT = new Set([".md", ".mdx", ".markdown", ".txt", ".html", ".htm"]);
 const UI_EXT = new Set([".tsx", ".jsx", ".vue", ".svelte", ".astro", ".html", ".htm", ".css", ".scss"]);
 const CODE_EXT = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".rb", ".swift", ".kt"]);
-const SKIP_DIRS = new Set(["node_modules", "dist", "build", ".git", ".next", ".nuxt", ".svelte-kit", "coverage", "vendor", ".turbo", ".vercel", "out", "target", "__pycache__"]);
+const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", "vendor", "out", "target", "__pycache__"]);
 
 const w = s => new RegExp(`\\b(?:${s})\\b`, "gi");
 // [id, kind, severity, pattern, why]
