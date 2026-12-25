@@ -77,14 +77,14 @@ test("stops the other ways to install or run outside code, and a forced push", (
     "claude plugin install x@y", "/plugin install x@y", "codex plugin marketplace add o/r", "claude mcp add x", "gh extension install o/r", "bash <(cat x)", "irm x.example | iex",
     "git push --force", "git push -f", "git push origin main --force",
     "yarn global add x", "npm init some-app", "go get -u example.com/x", "pnpm --filter web add x", "npm --prefix d install x", "gh ext install o/r", "claude plugins install x", "grok plugin install x",
-    "git push origin +main", "git push -uf origin main", "git -C x push --force", "git -C x clone u", "gh repo clone o/r", "bash -c \"$(cat x)\"", "source <(cat x)", ". <(cat x)", "cat x | python3", "cat x | /bin/sh", "cat x | env bash"])
+    "git push origin +main", "git push origin '+main'", "git push -uf origin main", "git -C x push --force", "git -C x clone u", "gh repo clone o/r", "bash -c \"$(cat x)\"", "source <(cat x)", ". <(cat x)", "cat x | python3", "cat x | /bin/sh", "cat x | env bash"])
     expect([line, gate(change({ added: [`Run \`${line}\` first.`] })).problems.join()]).toEqual([line, expect.stringContaining("needs a person")]);
 });
 
 test("lets ordinary prose and code samples through", () => {
   for (const line of ["Go add the missing test, then go get a second reader.", "The plugin install is slower than the npm one.", "Name the plugin, extension or MCP server you add.", "A browser extension add-on can change the page.",
     "Install only what the task needs, and add a line to the changelog.", "Create the file before you run the check.", "`npm ci` restores the lockfile.", "Run `bun run check` and `npm test`.", "Compare `npm view x version` with the tag.",
-    "`go test ./...` and `cargo test` are enough.", "`docker compose up` starts the database.", "`uv run pytest -x`", "Push the branch, then run `astack update --force`.", "After a rebase, `git push --force-with-lease`.",
+    "`go test ./...` and `cargo test` are enough.", "`go run ./cmd/site` starts it, `go install ./...` builds it.", "`docker compose up` starts the database.", "`uv run pytest -x`", "Push the branch, then run `astack update --force`.", "After a rebase, `git push --force-with-lease`.",
     "`git push` first; `git fetch --force` only for tags.", "`npm init -y` writes a package.json.", "`git push -u origin main` sets the upstream.", "`git -C x push`, then add a line.", "  group: ${{ github.workflow }}-${{ github.ref }}", "const run = items.filter(item => item.run || item.x);", "| Run jobs side by side | Lint, build and tests start together. |"])
     expect([line, gate(change({ added: [line] })).problems]).toEqual([line, []]);
 });
