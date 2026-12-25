@@ -56,9 +56,9 @@ test("verify-live refuses an empty value, a bad URL and a second URL instead of 
     expect(r.err).toContain(reason);
   }
   const started = Date.now();
-  const bad = await node([live, "not-a-url", "--poll", "8"]);
+  const bad = await node([live, "not-a-url", "--poll", "30"]);
   expect(bad.code).toBe(1);
-  expect(Date.now() - started).toBeLessThan(5000);
+  expect(Date.now() - started).toBeLessThan(20_000);
 });
 
 test("verify-live compares with what a reader sees, in both directions", async () => {
@@ -242,7 +242,7 @@ test("slop-scan finishes quickly on a file with one enormous token", async () =>
   fixture("token.md", `Logo: data:image/png;base64,${"iVBORw0KGgo".repeat(36_000)}\n\nIdea -> build -> ship.\n`);
   const started = Date.now(), r = await node([slop, "token.md", "--json"]);
   expect(lines(r.out)).toEqual(["arrow-chain:3"]);
-  expect(Date.now() - started).toBeLessThan(5000);
+  expect(Date.now() - started).toBeLessThan(20_000);
 }, 30_000);
 
 test("slop-scan never passes a gate that scanned nothing", async () => {

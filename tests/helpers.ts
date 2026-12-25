@@ -7,7 +7,6 @@ export const script = (skill: string, name: string) => resolve(root, "skills", s
 
 export const chrome = [process.env.CHROME_PATH, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/usr/bin/google-chrome",
   "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find(p => p && existsSync(p));
-export const ffmpeg = Bun.which("ffmpeg") !== null;
 
 export type Run = { code: number | null; out: string; err: string };
 

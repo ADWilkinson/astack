@@ -85,7 +85,7 @@ try {
   const cleanScan = must(["node", scanner, "README.md", "--only", "prose"], project);
   check(cleanScan.includes("Scanned 1 file, 0 with findings"), "a clean README must still count as scanned");
 
-  must([bin, "install", "--agent", "all", "--json"], project);
+  check(JSON.parse(must([bin, "install", "--agent", "all", "--json"], project)).package === "astack-skills", "install --json must name the package");
   for (const parent of [".claude/skills", ".agents/skills"]) {
     for (const name of catalog) {
       const source = resolve(root, "skills", name);

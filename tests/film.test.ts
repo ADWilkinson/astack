@@ -3,8 +3,10 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { chrome, ffmpeg, node as run, parsed, script } from "./helpers";
+import { chrome, node as run, parsed, script } from "./helpers";
 
+// Kept here rather than in helpers: CI installs ffmpeg only for this file, so a test that needs it anywhere else would skip unnoticed.
+const ffmpeg = Bun.which("ffmpeg") !== null;
 const temp = mkdtempSync(resolve(tmpdir(), "astack-film-"));
 afterAll(() => rmSync(temp, { recursive: true, force: true }));
 const node = (args: string[]) => run(args, temp);

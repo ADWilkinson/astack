@@ -27,7 +27,7 @@ jobs:
           bun-version-file: package.json
       # A test whose tool is missing skips itself, so make sure Chrome is here. The film job runs the tests left out.
       - run: google-chrome --version
-      # Four at a time in each file: with more, the browsers slow each other down.
+      # Four at a time in each file, or about twenty browsers open at once.
       - run: bun test --parallel --max-concurrency 4 --timeout 60000 --path-ignore-patterns tests/film.test.ts
   # Only these need ffmpeg, which takes longer to install than they take to run.
   film:

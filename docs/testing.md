@@ -14,7 +14,7 @@ Validates the catalogue, all four plugin manifests, versions, picker metadata, t
 - `scripts/smoke.ts`: packs the CLI, installs the tarball offline into a temporary project, compares both installed client views byte for byte and runs every installed script's help.
 - `evals/tasks/modern-web/runner-contract.mjs`: the web-guidance runner's pinned version, telemetry setting and path limits.
 
-`bun run test` is the full optional suite, one process per file. In addition to the boundary tests it includes:
+`bun run test` is the full optional suite, files side by side. In addition to the boundary tests it includes:
 
 - `tests/routing.test.ts`: the routing scorer rejects incomplete runs and reveals per-case flips even when totals tie.
 - `tests/scripts.test.ts`: every bundled script run the way a user runs it, against a local fixture server. The tests of the scripts that drive a browser need Chrome and are skipped without it.
