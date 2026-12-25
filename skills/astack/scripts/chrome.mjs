@@ -164,19 +164,19 @@ async function openTab(port) {
     else if (msg.method) for (const listen of [...listeners]) listen(msg);
   };
 
-  // Load a URL and wait for its load event. `late` means it had not finished after 20 seconds, and `status` is the HTTP
-  // status of the page itself, not of a frame inside it; what either is worth is for the caller to decide.
+  // Load a URL and wait for its load event. `late` means it had not finished after 20 seconds, and `status` and `type`
+  // are the HTTP status and MIME type of the page itself, not of a frame inside it; what they are worth is for the caller.
   const open = async url => {
     const main = (await send("Page.getFrameTree")).frameTree.frame.id;
-    let status = 0, timer;
+    let status = 0, type = "", timer;
     const loaded = new Promise(r => listeners.push(({ method, params: p }) => {
-      if (method === "Network.responseReceived" && p.type === "Document" && p.frameId === main) status = p.response.status;
+      if (method === "Network.responseReceived" && p.type === "Document" && p.frameId === main) ({ status, mimeType: type } = p.response);
       if (method === "Page.loadEventFired") r(false);
     }));
     const nav = await send("Page.navigate", { url });
     if (nav.errorText) throw new Error(`navigation failed: ${nav.errorText} ${url}`);
     const late = await Promise.race([loaded, gone, new Promise(r => { timer = setTimeout(r, LOAD_MS, true); })]).finally(() => clearTimeout(timer));
-    return { late, status };
+    return { late, status, type };
   };
   const evaluate = async expression => {
     const r = await send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });

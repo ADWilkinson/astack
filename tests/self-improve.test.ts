@@ -207,7 +207,7 @@ esac` });
     const start = at("refs/heads/main");
     return { git, at, log, start, first: await run(0), next: () => run(1) };
   };
-  const [clean, held] = await Promise.all([release("success"), release("failure")]);
+  const [clean, held] = await Promise.all([release("success"), release("cancelled")]);
 
   const shipped = async (r: typeof clean, status: any, checks: number) => {
     expect(status).toMatchObject({ outcome: "released", version: "0.0.2", dryRun: false });
@@ -220,7 +220,7 @@ esac` });
   await shipped(clean, clean.first, 1);
 
   const commit = held.at("refs/heads/main")!;
-  expect(held.first).toMatchObject({ outcome: "failed", error: `package check on ${commit} concluded failure; 0.0.2 is on main but not published` });
+  expect(held.first).toMatchObject({ outcome: "failed", error: `package check on ${commit} concluded cancelled; 0.0.2 is on main but not published` });
   expect([commit === held.start, held.at("refs/tags/v0.0.2"), held.log()]).toEqual([false, "", [`check ${commit}`]]);
   const resumed = await held.next();
   expect(resumed).toMatchObject({ sha: commit, resumed: true });

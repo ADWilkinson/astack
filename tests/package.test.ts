@@ -240,12 +240,12 @@ test("metadata generation rejects a dangling symlink before it creates an outsid
 });
 test("release archives omit ignored nested private files", () => {
   const root = fixture();
-  const git = (args: string[]) => Bun.spawnSync(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-C", root, ...args]);
+  const git = (args: string[]) => Bun.spawnSync(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-C", root, ...args], { env: process.env });
   expect(git(["init", "-b", "main"]).exitCode).toBe(0);
   expect(git(["add", "."]).exitCode).toBe(0);
   expect(git(["-c", "user.name=Package Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "fixture"]).exitCode).toBe(0);
   writeFileSync(resolve(root, "skills/ship/.env"), "SYNTHETIC_ONLY=do-not-distribute\n");
-  const result = Bun.spawnSync([process.execPath, resolve(root, "scripts/pack.ts")], { cwd: root });
+  const result = Bun.spawnSync([process.execPath, resolve(root, "scripts/pack.ts")], { cwd: root, env: process.env });
   expect(result.exitCode).toBe(0);
   const version = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")).version;
   const listing = Bun.spawnSync(["tar", "-tzf", resolve(root, `dist/astack-${version}.tar.gz`)]);
@@ -272,12 +272,12 @@ test("consumer installation cannot acquire hooks or runtime dependencies", () =>
 
 test("npm prepack rejects an ignored nested file that npm's directory allowlist includes", () => {
   const root = fixture();
-  const git = (args: string[]) => Bun.spawnSync(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-C", root, ...args]);
+  const git = (args: string[]) => Bun.spawnSync(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-C", root, ...args], { env: process.env });
   expect(git(["init", "-b", "main"]).exitCode).toBe(0);
   expect(git(["add", "."]).exitCode).toBe(0);
   expect(git(["-c", "user.name=Package Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "fixture"]).exitCode).toBe(0);
   writeFileSync(resolve(root, "skills/ship/.env"), "SYNTHETIC_ONLY=do-not-distribute\n");
-  const result = Bun.spawnSync([process.execPath, resolve(root, "scripts/npm-prepack.ts")], { cwd: root });
+  const result = Bun.spawnSync([process.execPath, resolve(root, "scripts/npm-prepack.ts")], { cwd: root, env: process.env });
   expect(result.exitCode).not.toBe(0);
   expect(result.stderr.toString()).toContain("Unsafe npm entry: skills/ship/.env");
   expect(readdirSync(root).some(file => file.endsWith(".tgz"))).toBe(false);

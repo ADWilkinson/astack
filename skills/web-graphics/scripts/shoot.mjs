@@ -135,9 +135,9 @@ async function capture(cdp, o, width, theme) {
     { name: "prefers-color-scheme", value: theme },
     { name: "prefers-reduced-motion", value: o.motion },
   ] });
-  const { late, status } = await cdp.open(o.target);
+  const { late, status, type } = await cdp.open(o.target);
   // A drawing has no viewport tag to set, so as a phone page Chrome lays it out 980px wide and shrinks it to fit.
-  if (phone && await cdp.evaluate(`document.contentType === "image/svg+xml"`)) await layOut(false);
+  if (phone && type === "image/svg+xml") await layOut(false);
   let loadError = status >= 400 ? `page returned HTTP ${status}` : late ? "page did not finish loading within 20s" : null;
   // A load filmstrip starts at the load event; anything else waits for fonts and settle time.
   const filmFromLoad = o.frames && !o.click;
