@@ -21,6 +21,10 @@ Faults in the bundled scripts:
 - `pdf` no longer reports text meant only for screen readers as cut off, or absolutely placed text that the box around it does not hold.
 - `film --help` says that a page with an infinite animation has to state its length. The script always asked for one.
 
+The installer:
+
+- `status`, `install` and `update` recognise a copy nobody edited when it sits on an exFAT or FAT disk or under WSL's `/mnt/c`, has the `._` files macOS leaves on such disks, or came from Git with Windows line endings. Every skill there used to read as `modified`, so nothing upgraded without `--force`. A copy with any other change still reads as `modified` and is not overwritten.
+
 ## 0.17.0
 
 The scripts that drive a browser now share one helper, `chrome.mjs`, and an audit of all of them turned up checks that passed broken work, failed sound work or never ended.

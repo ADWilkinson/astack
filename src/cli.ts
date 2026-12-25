@@ -6,7 +6,7 @@ import {
 import { spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const agentFolders = { claude: ".claude/skills", codex: ".agents/skills", cursor: ".cursor/skills" };
@@ -182,6 +182,9 @@ function assertOwnedDirectory(base: string, directory: OwnedDirectory): void {
 }
 // Finder writes .DS_Store into any folder someone opens. It is not an edit.
 const finderFile = ".DS_Store";
+// Nor is the ._ file macOS keeps beside each file on a disk that cannot hold its metadata, such as exFAT. Anyone can
+// name a file that way, so it counts only with the marker macOS starts them with.
+const macMetadata = (name: string, data: Buffer) => name.startsWith("._") && data.length >= 4 && data.readUInt32BE(0) === 0x00051607;
 export function snapshot(source: string): Tree {
   const files: File[] = [];
   const directories: string[] = [];
@@ -191,8 +194,10 @@ export function snapshot(source: string): Tree {
     if (stat.isDirectory()) {
       if (path !== source) directories.push(relative(source, path));
       for (const name of readdirSync(path).sort()) if (name !== finderFile) visit(resolve(path, name));
-    } else if (stat.isFile()) files.push({ path: relative(source, path), data: readFileSync(path), mode: stat.mode & 0o777 });
-    else throw new CliError(`Unsupported package resource: ${path}`);
+    } else if (stat.isFile()) {
+      const data = readFileSync(path);
+      if (!macMetadata(basename(path), data)) files.push({ path: relative(source, path), data, mode: stat.mode & 0o777 });
+    } else throw new CliError(`Unsupported package resource: ${path}`);
   };
   visit(source);
   if (!files.some(file => file.path === "SKILL.md")) throw new CliError(`Missing SKILL.md in ${source}`);
@@ -213,6 +218,22 @@ export function treeHash(tree: Tree): string {
 function installedHash(target: string): string | undefined {
   try { return treeHash(snapshot(target)); }
   catch { return undefined; }
+}
+// The folder's hash as it stands, then the hashes it would have if only the disk or Git had changed it. Executable bits
+// and line endings are all this looks past, so a folder with any other difference matches none of them.
+function installedHashes(target: string, published: Tree): string[] {
+  let tree: Tree;
+  try { tree = snapshot(target); }
+  catch { return []; }
+  const modes = new Map(published.files.map(file => [file.path, file.mode]));
+  const variants = [tree.files];
+  // WSL's /mnt/c and exFAT show every file as executable, which hides the ones that were published that way.
+  if (tree.files.every(file => file.mode & 0o111)) variants.push(
+    tree.files.map(file => ({ ...file, mode: modes.get(file.path) ?? 0 })), tree.files.map(file => ({ ...file, mode: 0 })));
+  // Git on Windows checks text out with CRLF line endings. Like Git, leave a file with a NUL byte alone.
+  const lf = (file: File): File => file.data.includes(0) ? file
+    : { ...file, data: Buffer.from(file.data.toString("latin1").replaceAll("\r\n", "\n"), "latin1") };
+  return variants.flatMap(files => [files, files.map(lf)]).map(files => treeHash({ ...tree, files }));
 }
 function packageSources(root: string, entries: Entry[], selected: string[]): Source[] {
   const available = new Set(entries.map(entry => entry.name));
@@ -297,11 +318,11 @@ function inspectSkill(installation: Installation, source: Source, history: Histo
   const existing = info(target);
   if (!existing) return { ...skill, status: "missing" };
   if (existing.isSymbolicLink()) return { ...skill, status: "linked" };
-  const hash = existing.isDirectory() ? installedHash(target) : undefined;
-  const status = hash === source.hash ? "current"
-    : hash && history[source.name]?.includes(hash) ? "upgrade"
-    : hash && hash === receipt?.skills[source.name] ? (installation.newer ? "newer" : "upgrade") : "modified";
-  return { ...skill, status, existing, installedHash: hash };
+  const hashes = existing.isDirectory() ? installedHashes(target, source.tree) : [];
+  const status = hashes.includes(source.hash) ? "current"
+    : hashes.some(hash => history[source.name]?.includes(hash)) ? "upgrade"
+    : hashes.some(hash => hash === receipt?.skills[source.name]) ? (installation.newer ? "newer" : "upgrade") : "modified";
+  return { ...skill, status, existing, installedHash: hashes[0] };
 }
 function replaceReceipt(base: string, path: string, before: string | undefined, after: string | undefined): void {
   assertSafePath(base, dirname(path));
@@ -569,7 +590,7 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
       }
       if (status === "missing" && (!updating || installation.receipt?.selection === "all" || legacyAll.has(installation)))
         return { ...skill, action: "install" };
-      if ((status === "upgrade" && updating) || (differs && options.force && skill.existing?.isDirectory()))
+      if ((status === "upgrade" && updating) || (options.force && skill.existing?.isDirectory() && skill.installedHash !== skill.hash))
         return { ...skill, action: "replace" };
       return { ...skill, action: "skip" };
     });
