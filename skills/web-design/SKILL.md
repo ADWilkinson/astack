@@ -7,7 +7,7 @@ description: "Design product-specific web UI, responsive layouts and motion; kee
 
 Generated UI fails in predictable ways: the same fonts, the same violet gradient, cards inside cards, a centred hero with three icon tiles, decoration standing in for a point of view. This skill replaces defaults with decisions, then checks the rendered result.
 
-`<skill-dir>` below means this skill's own folder. Run its scripts from the project root so output lands in the project, not in the installed skill.
+`<skill-dir>` means this skill's folder. Run its scripts from the project root.
 
 ## 1. Load or create the design context
 
@@ -58,7 +58,7 @@ When two directions both survive the generic test and the choice is hard to argu
 - Headers are labels. A subtitle that re-explains the header gets deleted.
 - Mobile is its own layout: reorder by priority, use horizontal snap rails where desktop uses grids, `dvh`/`svh` not `100vh`, inputs at 16px or larger, tap targets 44px. Anything people use on a phone gets the [mobile baseline](references/mobile.md): no tap flash, hover gated to real pointers, press feedback on touch, safe areas, no zoom on focus.
 
-Hold the line on the [craft floor](references/craft-floor.md) while building, not as a final pass. For any animation or transition, read [motion](references/motion.md) first: decide whether it should animate at all (never for keyboard or high-frequency actions), ease-out and under 300ms for UI, press feedback and origin-aware popovers, interruptible transitions, only `transform` and `opacity`, reduced motion handled, and watched as a filmstrip. The same reference names effects when the request is vague, gives several moving elements one lead, splits a drag or swipe into tracking and release, diagnoses janky animation by cause, and audits a whole app's motion into keep, fix and cut with `file:line` and a verdict.
+Hold the line on the [craft floor](references/craft-floor.md) while building, not as a final pass. For any animation or transition, read [motion](references/motion.md) first: it decides whether to animate at all, sets the values and says how to watch the result. The same reference names effects when the request is vague, gives several moving elements one lead, splits a drag or swipe into tracking and release, diagnoses janky animation by cause, and audits a whole app's motion into keep, fix and cut with `file:line` and a verdict.
 
 ## 4. Look at it
 
@@ -69,7 +69,7 @@ node <skill-dir>/scripts/shoot.mjs http://localhost:3000/page --click '[aria-con
 node <skill-dir>/scripts/shoot.mjs loading.html --shift loaded.html --widths 390 --themes light
 ```
 
-Open every screenshot and actually read it. Then read the lines under each capture. `shoot.mjs` reports inputs under 16px, a viewport that disables zoom, `:hover` rules outside `@media (hover: hover)`, selectable controls on a narrow viewport, and a missing tap-highlight reset. None of those show up as overflow. A `--shift` run exits 1 when a marked region or the document scroll height moved, and exits 2 when nothing was marked. Exit 2 is not a pass. Then go through, in this order:
+Open every screenshot and actually read it. Then read the lines under each capture. `shoot.mjs` reports inputs under 16px, a viewport that disables zoom, `:hover` rules outside `@media (hover: hover)`, selectable controls on a narrow viewport, and a missing tap-highlight reset. None of those show up as overflow. A `--shift` run exits 1 when a marked region or the document scroll height moved, and exits 2 when no marked region is in both pages and the height did not change. Exit 2 is not a pass. Then go through, in this order:
 
 1. **First read**: squint. Is the most important thing the most prominent? Can you tell what this is and what to do in three seconds?
 2. **Broken**: overflow, clipped text, overlapping layers, stranded words, invisible focus, dark mode contrast. `shoot.mjs` flags several of these; check its output.

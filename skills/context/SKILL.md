@@ -26,7 +26,7 @@ Follow the sources most likely to settle the named unknowns: code history, the i
 Use the connected tools; prefer the original over a summary of it. Commands that pay off:
 
 ```sh
-gh issue view 123 --comments                 # full thread, not the first post
+gh issue view 123 --json title,body,comments # full thread, not the first post
 gh pr view 456 --json title,body,reviews,comments,files
 gh search prs "checkout timeout" --repo owner/repo   # open and closed
 git log --oneline -S "functionName" -- src/  # when and why a thing changed
@@ -39,7 +39,7 @@ git blame -L 120,160 path/to/file
 - Live product: open the real page or call the real endpoint. What it does today beats what a doc says it does.
 - Analytics: read the definition (event, filters, window) before reading the number. A number without its definition is not context.
 
-See [source selection](references/source-selection.md) for which source wins when they disagree, and for multi-source tasks.
+See [source selection](references/source-selection.md) for where to look for each answer, and for multi-source tasks.
 
 ## 3. Reconcile
 

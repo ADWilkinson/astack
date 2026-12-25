@@ -7,7 +7,7 @@ description: "Walk real product journeys, fix authorized problems and replay thr
 
 Tests check what the author thought of. Dogfooding finds what a user hits. The output is fixed journeys, not a list of complaints.
 
-`<skill-dir>` below means this skill's own folder. Run its scripts from the project root so output lands in the project, not in the installed skill.
+`<skill-dir>` means this skill's folder. Run its scripts from the project root.
 
 ## 0. Pick the mode
 
@@ -41,13 +41,7 @@ For a review of changed frontend code, use [the web platform procedure](referenc
 
 ## 3. Keep a frontier
 
-Track it in a short file or in the reply, using [the journey loop](references/journey-loop.md) format:
-
-```
-[ ] J1 first listing, mobile          — found F2, F3
-[x] J2 first listing, desktop         — passes after F1
-[ ] F2 price field accepts "1,000" as 1  (repro: …)   cause: parseFloat   status: fixed, needs replay
-```
+Track it in a short file or in the reply, in [the journey loop](references/journey-loop.md) format. A fixed finding stays open until its journey is replayed.
 
 New findings join the frontier only if they affect these journeys or the fix's blast radius. Everything else gets one line at the end.
 

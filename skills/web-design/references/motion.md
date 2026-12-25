@@ -178,7 +178,7 @@ node <skill-dir>/scripts/shoot.mjs http://localhost:3000/ --widths 390 --click '
 node <skill-dir>/scripts/shoot.mjs http://localhost:3000/ --widths 390,1440          # reduced motion: final states
 ```
 
-In the frames, check that colours cross cleanly rather than showing two states, the ease does not stop abruptly, the origin is right, and coordinated properties stay in step. Then in a real browser: trigger once; trigger rapidly; reverse mid-way; navigate away mid-animation; use keyboard and touch; enlarge text; switch to reduced motion. Slow it down 2–5x (DevTools Animations panel) when the feel is in doubt. Gestures need a real phone. Fix flicker, jumps, clipped frames and stranded states, then re-check that case.
+In the frames, check that colours cross cleanly rather than showing two states, the ease does not stop abruptly, the origin is right, and coordinated properties stay in step. Then in a real browser: trigger once; trigger rapidly; reverse or cancel mid-way; navigate away mid-animation; hide the tab and scroll ambient loops offscreen; use keyboard and touch; try a narrow width with long content and enlarged text; switch to reduced motion. The console stays clean throughout. Slow it down 2–5x (DevTools Animations panel) when the feel is in doubt. Gestures need a real phone. Fix flicker, jumps, clipped frames and stranded states, then re-check that case.
 
 Reduced-motion captures show final states only, so they cannot prove motion ends. Load the page without reduced motion, wait past the longest sequence, and count what is still running:
 
@@ -266,15 +266,3 @@ That blanket rule is the floor for CSS. Components that keep a fade opt back in 
 ### Scroll-linked vs scroll-triggered
 
 Scroll-linked (progress maps to scroll position) must behave when scrolling backwards and when the page restores mid-way. Scroll-triggered entrances run once and must leave the content visible if JS fails or the observer never fires: default CSS shows the final state; the animation is an enhancement. `clip-path: inset(0 0 100% 0)` to `inset(0)` is a cheap reveal; measure it on the target browsers, since only `transform` and `opacity` are composited everywhere.
-
-### Verification matrix
-
-1. One trigger: start, middle, end (filmstrip).
-2. Rapid triggers, reverse, cancel, navigate away.
-3. Keyboard and touch.
-4. Narrow width with long content and enlarged text.
-5. Reduced motion.
-6. Hidden and offscreen, for ambient loops.
-7. Console clean throughout.
-
-Repeat the specific case after each fix.

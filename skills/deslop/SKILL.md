@@ -7,7 +7,7 @@ description: "Write or revise public copy, UI and code without generated tells, 
 
 Slop is what fills the space where a decision should be. The fix is the decision, not a synonym. Apply this while writing, not only afterwards.
 
-`<skill-dir>` below means this skill's own folder. Run its scripts from the project root so output lands in the project, not in the installed skill.
+`<skill-dir>` means this skill's folder. Run its scripts from the project root.
 
 ## 1. Scan
 
@@ -43,7 +43,7 @@ Re-shoot and look after removing structure: a deleted container can take a neede
 
 ## 4. Fix code
 
-See the code section of [prose patterns](references/prose-patterns.md). Delete comments that narrate the next line; keep comments that say why. Remove empty catches and defensive checks on trusted paths; let unexpected errors surface. Inline pass-through wrappers with one caller. Remove speculative options nobody passes. Never "simplify" away validation, auth, error context or required compatibility. Run the tests.
+Fix what [code patterns](references/code-patterns.md) lists. Never "simplify" away validation, auth, error context or required compatibility. Run the tests.
 
 ## 5. Match a voice
 

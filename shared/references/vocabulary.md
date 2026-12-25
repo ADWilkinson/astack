@@ -1,6 +1,6 @@
 # Vocabulary
 
-Precise words for qualities a product should have. Lauren Tan's point in [learn new words](https://x.com/poteto/status/2128224903812006072) is that you can only ask for what you can imagine. The terms below are the web- and software-relevant ones from Ziwen Xu's [game-dev vocabulary](https://x.com/ziwenxu_/status/2129076297951322265), which built on that post. Rendering, lighting, materials, nature, audio and game-feel physics are left out.
+Precise words for qualities a product should have, after Lauren Tan's [learn new words](https://x.com/poteto/status/2128224903812006072) and Ziwen Xu's [game-dev vocabulary](https://x.com/ziwenxu_/status/2129076297951322265).
 
 Use a term when a request is vague ("make it snappy", "make it solid", "make sure it's fair"). Open this file, pick the word, and ask for that. Do not load it by default.
 

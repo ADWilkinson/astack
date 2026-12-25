@@ -48,7 +48,7 @@ The minimum for anything that ships. Check these while building, then once more 
 
 ## Motion
 
-- One signature ease and two or three durations, from tokens. Ease-out for anything entering or leaving, never `ease-in`; UI motion under 300ms. No bounce or overshoot unless the brand is playful on purpose.
+- One signature ease and two or three durations, from tokens. Ease-out for anything entering or leaving, never `ease-in`; UI motion under 300ms, apart from the exceptions in [motion](motion.md). No bounce or overshoot unless the brand is playful on purpose.
 - Pressable things scale to about 0.97 on `:active`; popovers grow from their trigger; nothing enters from `scale(0)`.
 - No animation on keyboard-driven or high-frequency actions.
 - Only `transform` and `opacity` animate by default; never `transition: all`.

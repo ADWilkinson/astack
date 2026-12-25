@@ -7,7 +7,7 @@ description: "Prepare a product launch, share cards, OG images, demo clips, anno
 
 A launch is a set of links people will click once. Each click must land on something that loads, explains itself, looks right when shared, and is measured.
 
-`<skill-dir>` below means this skill's own folder. Run its scripts from the project root so output lands in the project, not in the installed skill.
+`<skill-dir>` means this skill's folder. Run its scripts from the project root.
 
 ## 1. Make the destination ready
 
@@ -32,7 +32,7 @@ Fix before announcing:
 Put it in one folder (`launch/` or `docs/launch/`). Contents and formats in [kit](references/kit.md):
 
 - **Share card** rendered from HTML/SVG source with `render-gate.mjs --canvas`, committed with its source. The gate fails a card whose font fell back, whose copy drifted from `card/copy.txt`, or whose text is cropped.
-- **Demo media**: 3 to 5 screenshots at real sizes, and a 6 to 15 second clip of the core action if motion helps. Build the clip as an HTML composition and render it with `film.mjs`, so a fix is an edit and a re-render ([film](references/film.md)). A longer launch film follows the same reference: a beat budget with the real product visible within 3 seconds, one composition per aspect ratio, and four readings before it goes out. The product in a card, bento, device or clip is a capture from the live product or from `shoot.mjs`, placed as an image. Draw the frame. Do not draw the screen. Every number sits in that capture or in the agreed copy file. A number from a marketing note that is not in the copy file does not appear. Framing rules are in [kit](references/kit.md).
+- **Demo media**: 3 to 5 screenshots at real sizes, and a 6 to 15 second clip of the core action if motion helps. Build the clip as an HTML composition and render it with `film.mjs`, so a fix is an edit and a re-render ([film](references/film.md)). A longer launch film follows the same reference: a beat budget with the real product visible within 3 seconds, one composition per aspect ratio, and four readings before it goes out. The product in a card, bento, device or clip is a capture placed as an image, and every number is in that capture or the agreed copy file ([kit](references/kit.md)).
 - **Copy**: one-line description (60 characters or fewer), a short paragraph, a longer description, the X/LinkedIn post, a Show HN or community post if it fits, a changelog entry. Rules in [copy](references/copy.md).
 - **Tracker**: a CSV of where you will post or submit.
 
@@ -40,7 +40,7 @@ Before anything goes out, score the card, screenshots and clip with `web-design`
 
 ## 3. Write copy that survives scrutiny
 
-Specific, verifiable, in the product's voice. Lead with what someone can do now. Every number has a source; someone else's numbers are labelled as theirs. No guarantees you cannot keep. Run `deslop`'s scan on every piece. Vary the angle per audience rather than pasting one blurb everywhere.
+Follow [copy](references/copy.md), in the product's voice. Every number has a source; someone else's are labelled as theirs. No guarantees you cannot keep. Run `deslop`'s scan on every piece.
 
 ## 4. Distribute deliberately
 
