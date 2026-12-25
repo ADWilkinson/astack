@@ -199,6 +199,9 @@ if (unreadable.length) process.stderr.write(`slop-scan: not scanned: ${unreadabl
 if (!scanned.size && !suppressed) die("nothing to scan");
 const all = results.flatMap(r => [...r.hits, ...r.density]);
 const counts = all.reduce((c, h) => (c[h.severity] = (c[h.severity] ?? 0) + 1, c), {});
+const failed = o.failOn && all.some(h => rank[h.severity] >= rank[o.failOn]);
+// `| head` stops reading before everything is printed. That is no error, and it changes nothing about the result.
+process.stdout.on("error", error => { if (error.code !== "EPIPE") throw error; process.exit(failed ? 2 : 0); });
 if (o.json) process.stdout.write(JSON.stringify({ counts, files: results, scannedFiles: scanned.size }, null, 2) + "\n");
 else {
   for (const r of results) {
@@ -212,4 +215,4 @@ else {
   if (why.size) { process.stdout.write("\nWhy these matter:\n"); for (const [k, v] of why) process.stdout.write(`  ${k}: ${v}\n`); }
   process.stdout.write(`\nScanned ${scanned.size} ${scanned.size === 1 ? "file" : "files"}, ${results.length} with findings: ${counts.high ?? 0} high, ${counts.medium ?? 0} medium, ${counts.info ?? 0} info. Read each hit in context before changing it.\n`);
 }
-if (o.failOn && all.some(h => rank[h.severity] >= rank[o.failOn])) process.exit(2);
+if (failed) process.exitCode = 2; // process.exit would drop what a pipe has not taken yet
