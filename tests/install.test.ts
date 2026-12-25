@@ -806,15 +806,35 @@ test("status and update say when astack is only in the folder CLAUDE_CONFIG_DIR 
   expect(runCLI(["install", ...args], f.runtime).code).toBe(0);
   const runtime = { ...f.runtime, claudeConfig };
   for (const command of ["status", "update"]) {
-    expect(runCLI([command, ...args], runtime)).toMatchObject({ code: 0, stdout: expect.stringContaining("was left alone") });
+    expect(runCLI([command, ...args], runtime)).toMatchObject({ code: 0, stdout: expect.stringContaining("were left alone") });
     expect(JSON.parse(runCLI([command, ...args, "--json"], runtime).stdout).note).toContain(resolve(claudeConfig, "skills"));
   }
   expect(readdirSync(claudeConfig)).toEqual([]);
   expect(runCLI(["install", ...args], runtime).code).toBe(0);
   expect(JSON.parse(runCLI(["status", ...args, "--json"], runtime).stdout).note).toBeUndefined();
-  const missing = runCLI(["update", ...args], { ...f.runtime, claudeConfig: resolve(f.root, "nowhere") });
-  expect(missing).toMatchObject({ code: 1, stderr: expect.stringContaining("does not exist") });
-  expect(existsSync(resolve(f.root, "nowhere"))).toBe(false);
+  // A copy from before receipts counts too, and so does an account whose skills are links to it.
+  rmSync(resolve(f.home, ".claude/skills/.astack-receipt.json"));
+  const nested = resolve(f.root, "not-yet/there");
+  expect(runCLI(["update", ...args], { ...f.runtime, claudeConfig: nested }).stdout).toContain("not installed there");
+  expect(existsSync(dirname(nested))).toBe(false);
+  const links = resolve(f.root, "links/skills");
+  mkdirSync(links, { recursive: true });
+  for (const name of ["astack", "ship"]) symlinkSync(resolve(f.home, ".claude/skills", name), resolve(links, name));
+  expect(runCLI(["update", ...args], { ...f.runtime, claudeConfig: dirname(links) }).stdout).toContain("with the variable unset");
+});
+test("CLAUDE_CONFIG_DIR can name a folder that is not there yet or that ~/.claude links to, but not a file", () => {
+  const f = fixture();
+  const args = ["--agent", "all", "--scope", "global"];
+  const nested = resolve(f.root, "not-yet/there");
+  expect(runCLI(["install", ...args], { ...f.runtime, claudeConfig: nested }).code).toBe(0);
+  expect(existsSync(resolve(nested, "skills/ship/SKILL.md"))).toBe(true);
+  symlinkSync(nested, resolve(f.home, ".claude"));
+  newRelease(f);
+  expect(runCLI(["update", ...args], { ...f.runtime, claudeConfig: nested }).code).toBe(0);
+  expect(readFileSync(resolve(nested, "skills/ship/SKILL.md"), "utf8")).toBe("New ship\n");
+  const file = resolve(f.root, "file");
+  writeFileSync(file, "");
+  expect(runCLI(["status", ...args], { ...f.runtime, claudeConfig: file })).toMatchObject({ code: 1, stderr: expect.stringContaining("not a folder") });
 });
 test("doctor reports local tools and installations without printing gh output", async () => {
   const f = fixture();

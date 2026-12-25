@@ -260,22 +260,26 @@ function destination(agent: Agent, scope: Scope, runtime: Runtime): Destination 
   const usual = { agent, base: home, folder: resolve(home, agentFolders[agent]) };
   const config = agent === "claude" && scope === "global" ? claudeConfig(runtime) : undefined;
   if (!config) return usual;
-  let base: string;
-  try { base = realpathSync(config); }
-  catch { throw new CliError(`CLAUDE_CONFIG_DIR names a folder that does not exist: ${config}. Create it, or unset the variable; nothing changed`); }
-  const folder = resolve(base, "skills");
+  // Claude Code makes this folder on its first run, so it may not exist yet: start from the nearest parent that does.
+  let parent = resolve(config);
+  while (!existsSync(parent)) parent = dirname(parent);
+  const base = realpathSync(parent);
+  if (!statSync(base).isDirectory()) throw new CliError(`CLAUDE_CONFIG_DIR is not a folder: ${config}. Nothing changed`);
+  const folder = resolve(base, relative(parent, resolve(config)), "skills");
   // Several accounts can link to one skills folder. That is the usual install, not a linked destination to leave alone.
   const real = (path: string) => { try { return realpathSync(path); } catch { return undefined; } };
-  const shared = real(folder);
-  return shared !== undefined && shared === real(usual.folder) ? usual : { agent, base, folder };
+  return info(folder)?.isSymbolicLink() && real(folder) !== undefined && real(folder) === real(usual.folder) ? usual : { agent, base, folder };
 }
 // With CLAUDE_CONFIG_DIR newly set, or newly followed, the copies in the home folder stay where they are. Say so.
-function strandedNote(installs: Installation[], scope: Scope, runtime: Runtime): string {
-  const claude = installs.find(installation => installation.agent === "claude");
-  if (scope !== "global" || !claude || claude.receipt || claude.linked) return "";
+function strandedNote(claude: Skill[], scope: Scope, runtime: Runtime): string {
+  const linked = claude.some(skill => skill.status === "linked");
+  if (scope !== "global" || !claude.length || !claude.every(skill => skill.status === "missing" || skill.status === "linked")) return "";
   const usual = resolve(realpathSync(scopeRoot(scope, runtime)), agentFolders.claude);
-  if (claude.folder === usual || !existsSync(resolve(usual, receiptName))) return "";
-  return `CLAUDE_CONFIG_DIR is set, so Claude Code reads ${claude.folder}, which has no astack install. The one in ${usual} was left alone. Run install --agent claude --scope global to add the skills here, or unset the variable to manage the other copy.`;
+  const folder = dirname(claude[0]!.target);
+  if (folder === usual || !claude.some(skill => existsSync(resolve(usual, skill.name, "SKILL.md")))) return "";
+  return `CLAUDE_CONFIG_DIR is set, so Claude Code reads ${folder}. ` + (linked
+    ? `The skills there are links, which astack leaves alone. To manage the copies in ${usual}, run this with the variable unset.`
+    : `astack is not installed there. The copies in ${usual} were left alone. Run install --agent claude --scope global to add the skills here, or unset the variable to manage the other copies.`);
 }
 function receiptContents(base: string, path: string): string | undefined {
   assertSafePath(base, dirname(path));
@@ -586,8 +590,8 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
     const history = releaseHistory(root);
     if (options.command === "doctor") return doctor(options, release, sources, history, runtime);
     const installs = options.agents.map(agent => readInstallation(destination(agent, options.scope, runtime), release, options.command !== "install"));
-    const note = options.command === "install" ? "" : strandedNote(installs, options.scope, runtime);
     const assessed = installs.flatMap(installation => sources.map(source => ({ installation, skill: inspectSkill(installation, source, history) })));
+    const note = strandedNote(assessed.map(item => item.skill).filter(skill => skill.agent === "claude"), options.scope, runtime);
     // An install that predates receipts counts as a full install when every skill they all shipped is present.
     const legacyAll = new Set(installs.filter(installation => !installation.receipt && !installation.linked &&
       assessed.some(({ installation: owner, skill }) => owner === installation && skill.status !== "missing") &&
