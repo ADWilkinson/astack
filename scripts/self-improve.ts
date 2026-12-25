@@ -17,9 +17,16 @@ const PACKAGE = "astack-skills";
 const ALLOWED = [/^skills\/.+\.md$/, /^skills\/[^/]+\/agents\/openai\.yaml$/, /^shared\/references\/.+\.md$/, /^docs\/.+\.md$/,
   /^CHANGELOG\.md$/, /^catalog\.json$/, /^package\.json$/, /^plugin\.json$/, /^\.(claude|codex|cursor)-plugin\/[^/]+\.json$/];
 const VERSION_ONLY = /^(package\.json|plugin\.json|\.(claude|codex|cursor)-plugin\/[^/]+\.json)$/;
-const RISKY = [/\|\s*(ba|z)?sh\b/, /\b(curl|wget)\b/, /\b(npx|pnpx|bunx|uvx)\b/, /\b(pnpm|yarn)\s+dlx\b/, /\bnpm\s+(exec|x)\b/, /\bpipx\s+run\b/,
-  /\b(npm|pnpm|yarn|bun|pip|pipx|brew|cargo)\s+(i|install|add)\b/, /\b(python3?|node|bun|deno|ruby|perl)\s+-(c|e)\b/, /\bgit\s+clone\b/, /\bclone\s+https?:/i,
-  /\bbase64\b/, /\beval\s*\(/, /\brm\s+-rf?\b/, /\bsudo\b/, /--admin\b/, /--no-verify\b/, /dangerously/i];
+// Ways to run code from outside this repository, then ways round a check. Names that are also plain words, such as go
+// and plugin, count only where the rest of the line makes them a command. FLAGS is options, each with or without a value.
+const FLAGS = String.raw`(-\S+\s+([^-\s]\S*\s+)?)*`;
+const RISKY = [/\|\s*(env\s+)?(\/\S+\/)?((ba|z)?sh|iex|python3?)\b/, /(\b(ba|z)?sh|\bsource|(^|[\s`])\.)\s+<\(/, /\b(ba|z)?sh\s+-c\s+["']?(\$\(|`)/, /\b(curl|wget)\b/, /\b(npx|pnpx|bunx|uvx)\b/,
+  /\b(pnpm|yarn)\s+dlx\b/, /\b(npm|bun)\s+(exec|x)\b/, /\b(npm|pnpm|yarn|bun)\s+create\b/, /\bnpm\s+init\s+[@\w]/, /\bpipx\s+run\b/, /\bdeno\s+run\b/, /\bdocker\s+run\b/,
+  new RegExp(String.raw`\bgo\s+(install|get|run)\s+${FLAGS}(?!\.)\S+[/@]`),
+  new RegExp(String.raw`\b(npm|pnpm|yarn|bun|pip3?|pipx|uv|brew|cargo|gem|apt|apt-get|dnf|apk)\s+${FLAGS}((tool|global)\s+)?(i|install|add)\b`),
+  /(\/|\b(claude|codex|grok|gemini|gh)\s+)(plugins?|extensions?|ext|mcp)\s+(marketplace\s+)?(install|add)\b/,
+  /\b(python3?|node|bun|deno|ruby|perl)\s+-(c|e)\b/, new RegExp(String.raw`\bgit\s+${FLAGS}clone\b`), /\bgh\s+repo\s+clone\b/, /\bclone\s+https?:/i, /\bbase64\b/, /\beval\s*\(/,
+  /\brm\s+-rf?\b/, /\bsudo\b/, /--admin\b/, /--no-verify\b/, new RegExp(String.raw`\bgit\s+${FLAGS}push\b[^\`|;&]*\s(-[a-z]*f[a-z]*|--force|["']?\+\S+)(?![\w-])`), /dangerously/i];
 // Release and reading credentials the model steps have no use for. The writer is the step that reads outside text.
 const WITHHELD = ["AUTH_TOKEN", "CT0", "GH_TOKEN", "GITHUB_TOKEN", "NPM_TOKEN", "NODE_AUTH_TOKEN"];
 

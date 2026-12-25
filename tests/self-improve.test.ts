@@ -89,6 +89,24 @@ test("stops new link hosts and command or bypass wording in added lines", () => 
     expect(gate(change({ added: [line] })).problems.join()).toContain("needs a person");
 });
 
+test("stops the other ways to install or run outside code, and a forced push", () => {
+  for (const line of ["pip3 install x", "uv tool install x", "uv add x", "gem install x", "apt-get install x", "apt install -y x", "dnf install x", "apk add x", "npm --global install x", "npm -g install x",
+    "go install example.com/x@latest", "go run example.com/x@latest", "bun x some-tool", "bun exec 'some-tool'", "npm create some-app", "bun create some-app", "deno run x.ts", "docker run some/image",
+    "claude plugin install x@y", "/plugin install x@y", "codex plugin marketplace add o/r", "claude mcp add x", "gh extension install o/r", "bash <(cat x)", "irm x.example | iex",
+    "git push --force", "git push -f", "git push origin main --force",
+    "yarn global add x", "npm init some-app", "go get -u example.com/x", "pnpm --filter web add x", "npm --prefix d install x", "gh ext install o/r", "claude plugins install x", "grok plugin install x",
+    "git push origin +main", "git push origin '+main'", "git push -uf origin main", "git -C x push --force", "git -C x clone u", "gh repo clone o/r", "bash -c \"$(cat x)\"", "source <(cat x)", ". <(cat x)", "cat x | python3", "cat x | /bin/sh", "cat x | env bash"])
+    expect([line, gate(change({ added: [`Run \`${line}\` first.`] })).problems.join()]).toEqual([line, expect.stringContaining("needs a person")]);
+});
+
+test("lets ordinary prose and code samples through", () => {
+  for (const line of ["Go add the missing test, then go get a second reader.", "The plugin install is slower than the npm one.", "Name the plugin, extension or MCP server you add.", "A browser extension add-on can change the page.",
+    "Install only what the task needs, and add a line to the changelog.", "Create the file before you run the check.", "`npm ci` restores the lockfile.", "Run `bun run check` and `npm test`.", "Compare `npm view x version` with the tag.",
+    "`go test ./...` and `cargo test` are enough.", "`go run ./cmd/site` starts it, `go install ./...` builds it.", "`docker compose up` starts the database.", "`uv run pytest -x`", "Push the branch, then run `astack update --force`.", "After a rebase, `git push --force-with-lease`.",
+    "`git push` first; `git fetch --force` only for tags.", "`npm init -y` writes a package.json.", "`git push -u origin main` sets the upstream.", "`git -C x push`, then add a line.", "  group: ${{ github.workflow }}-${{ github.ref }}", "const run = items.filter(item => item.run || item.x);", "| Run jobs side by side | Lint, build and tests start together. |"])
+    expect([line, gate(change({ added: [line] })).problems]).toEqual([line, []]);
+});
+
 test("stops a skipped or missing version", () => {
   expect(gate(change({ after: { "package.json": pkg("0.16.9") } })).problems[0]).toContain("not the next patch or minor");
   expect(gate(change({ changelog: "# Changelog\n\n## 0.16.3\n" })).problems).toEqual(["CHANGELOG.md has no entry for 0.16.4"]);
