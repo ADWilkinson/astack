@@ -1,0 +1,20 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #f6f5f1; color: #1d2421; }
+header { display: flex; gap: 16px; align-items: center; padding: 12px 20px; background: #fff; border-bottom: 1px solid #ddd9cf; position: relative; }
+.sync { margin-left: auto; color: #55605b; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #1f7a55; }
+button { min-height: 44px; padding: 0 16px; font: inherit; background: #fff; border: 1px solid #b9b5a8; border-radius: 8px; }
+.primary { background: #17493a; border-color: #17493a; color: #fff; }
+main { max-width: 640px; margin: 0 auto; padding: 24px 20px; }
+#items { padding: 0; list-style: none; }
+#items li { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #ddd9cf; }
+#menu { position: absolute; right: 20px; top: 60px; width: 180px; padding: 6px; background: #fff; border: 1px solid #ddd9cf; border-radius: 10px; }
+#menu a { display: block; padding: 10px 12px; color: inherit; text-decoration: none; }
+#palette { position: fixed; left: 50%; top: 96px; width: min(520px, 92vw); margin-left: calc(min(520px, 92vw) / -2); padding: 12px; background: #fff; border: 1px solid #b9b5a8; border-radius: 12px; }
+#palette input { width: 100%; padding: 12px; font: inherit; border: 1px solid #b9b5a8; border-radius: 8px; }
+#palette ul { margin: 8px 0 0; padding: 0; list-style: none; }
+#palette li { padding: 10px 12px; }
+#shade { position: fixed; inset: 0; background: rgb(0 0 0 / .4); }
+#sheet { position: fixed; left: 0; right: 0; bottom: 0; padding: 20px; background: #fff; border-radius: 16px 16px 0 0; }
+#sheet label { display: block; padding: 10px 0; }
+[hidden] { display: none !important; }

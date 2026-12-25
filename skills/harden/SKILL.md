@@ -11,7 +11,7 @@ A codebase keeps a record of how it breaks: every fix commit is a bug that happe
 
 Ask for the ambitious version and measure toward it: "every bug we have fixed is now a test", "every implicit invariant is proven or has a counterexample". Report how far you got with numbers, not adjectives.
 
-When a correctness or test request is vague (solid, safe, fair, never breaks), open [the vocabulary](references/vocabulary.md) and use the systems or production term. Do not load it by default.
+When a correctness or test request is vague (solid, safe, fair, never breaks), open the Systems correctness and Production sections of [the vocabulary](references/vocabulary.md). Do not load it by default.
 
 ## 1. Read the fix history
 
@@ -37,7 +37,7 @@ Keep each test with the code it covers and name it after the behaviour, not the 
 
 ## 3. Find the invariants
 
-Read the code for rules it assumes but never states: [finding invariants](references/invariants.md) lists where they hide (asserts, guards, comments that say "must" or "never", database constraints, sorted or unique collections, money that must balance, state machines, idempotent retries). Write each one as a sentence that could be false, with its `file:line`.
+Read the code for rules it assumes but never states: [finding invariants](references/invariants.md) lists where they hide; check database constraints too. Write each one as a sentence that could be false, with its `file:line`.
 
 Then settle each one, cheapest first:
 
@@ -53,7 +53,9 @@ Then settle each one, cheapest first:
 
 ## 4. Verify the hardening
 
-Run the full suite once at the end. Repeat only the new tests that depend on timing, concurrency or generated input, which is where a new flake would come from. Property tests need a fixed seed in CI and a printed seed on failure. For a rewrite that follows, the tests written here become the differential baseline (see [verification](references/verification.md)).
+Run the full suite once at the end. Repeat only the new tests that depend on timing, concurrency or generated input, which is where a new flake would come from. For a flake, find the race or the outside dependency; do not skip it, sleep past it or retry it. If the cause cannot be found, say so and leave deleting the test to its owner, as a change of its own.
+
+For a rewrite that follows, the tests written here become the differential baseline: give old and new the same random or sampled real inputs, normalise differences that do not matter (whitespace, key order), and list approved intentional changes. Every other difference is a finding. An optimised path must match the slow, correct one.
 
 ## Finish
 

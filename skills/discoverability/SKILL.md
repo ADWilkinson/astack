@@ -7,7 +7,7 @@ description: "Diagnose and fix why Google, Bing or AI answers miss or misdescrib
 
 Most visibility problems are boring and fixable: a page that crawlers cannot read, a canonical pointing elsewhere, a blocked bot, content rendered only in JavaScript, or no page that answers the question buyers actually ask. Find those before writing anything new.
 
-`<skill-dir>` below means this skill's own folder. Run its scripts from the project root so output lands in the project, not in the installed skill.
+`<skill-dir>` means this skill's folder. Run its scripts from the project root.
 
 ## 1. Audit what crawlers actually get
 

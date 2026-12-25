@@ -27,5 +27,3 @@ Review any candidate against its source and compatibility need. A dialog impleme
 - Upstream release: `modern-web-guidance@1.0.3`, Node 22+, [commit `9eb7c2884b645e85d6da1731fcaa96f5146f01a6`](https://github.com/GoogleChrome/modern-web-guidance/tree/9eb7c2884b645e85d6da1731fcaa96f5146f01a6).
 - Upstream code and guides: [Apache-2.0 licence](https://github.com/GoogleChrome/modern-web-guidance/blob/9eb7c2884b645e85d6da1731fcaa96f5146f01a6/LICENSE); the npm archive retains its licence and third-party notices. This astack procedure and runner are original MIT-licensed integration code; upstream guides are retrieved rather than copied into astack.
 - Documentation: [Chrome for Developers](https://developer.chrome.com/docs/modern-web-guidance).
-
-Updating the pin requires reading the new CLI behavior, licence and compatibility guidance, exercising search/retrieve/local scan, and rerunning the runner contract and routing cases. Do not replace the pin with `latest`. A release changes the guidance snapshot, not the product's browser policy.

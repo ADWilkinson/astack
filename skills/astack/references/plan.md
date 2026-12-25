@@ -15,7 +15,7 @@ One sentence each:
 
 ## 2. Kill the riskiest unknown first
 
-Settle open questions by trying them, not by asking: a throwaway prototype, a script, a rendered sketch. Ask the user only about a product or preference call that no experiment can settle.
+Settle open questions by trying them, not by asking. Ask the user only about a product or preference call that no experiment can settle.
 
 Name the assumption that would most change the plan if wrong (an API that may not support the call, a layout that may not fit mobile, data that may not exist). Settle it with the smallest probe that can fail: a script, a curl, a throwaway branch, a rendered prototype. Plan after the probe, not before.
 

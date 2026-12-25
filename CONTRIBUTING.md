@@ -28,6 +28,10 @@ The routing and task evals need a model and a judge, so they are not in the gate
 
 Keep PRs to one idea. New skills need a real use case that a capable model gets wrong without them; see [SCOPE.md](SCOPE.md).
 
+## Updating the web guidance pin
+
+`modern-web.mjs` runs one pinned npm version. Updating the pin requires reading the new CLI behavior, licence and compatibility guidance, exercising search/retrieve/local scan, and rerunning the runner contract and routing cases. Do not replace the pin with `latest`. A release changes the guidance snapshot, not the product's browser policy.
+
 ## Daily maintenance run
 
 `scripts/self-improve.ts` scans [sources.json](https://github.com/ADWilkinson/astack/blob/main/sources.json) once a day and can release a patch on its own, limited to prose and version fields and gated by `bun run check` and an independent review. [docs/self-improvement.md](docs/self-improvement.md) describes it. Pull `main` before you start work.

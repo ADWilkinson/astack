@@ -76,10 +76,10 @@ Motion that explains, with timings at 30 frames a second:
 
 ## Look at it
 
-A contact sheet shows the whole film at once:
+A contact sheet shows the whole film at once. Put its length in seconds where this says 20:
 
 ```sh
-ffmpeg -loglevel error -i launch/media/demo.mp4 -vf "fps=1,scale=480:-1,tile=4x2" -frames:v 1 launch/media/sheet.png
+ffmpeg -loglevel error -i launch/media/demo.mp4 -vf "fps=8/20,scale=480:-1,tile=4x2" -frames:v 1 launch/media/sheet.png
 ```
 
 Read every beat: is the one thing to read legible at 480 wide? Does each beat hold long enough to read it aloud? `film.mjs` notes holds over 2 seconds, which are right for a beat with words and wrong between beats.

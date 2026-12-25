@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbour stock</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <strong>Harbour stock</strong>
+  <span class="sync"><i class="dot"></i> Syncing</span>
+  <button id="account" aria-haspopup="menu" aria-expanded="false" aria-controls="menu">Account</button>
+  <div id="menu" role="menu" hidden>
+    <a role="menuitem" href="#profile">Profile</a>
+    <a role="menuitem" href="#billing">Billing</a>
+    <a role="menuitem" href="#out">Sign out</a>
+  </div>
+</header>
+<main>
+  <h1>Rope and chain</h1>
+  <p><button id="filter">Filter</button> <button id="save" class="primary">Save list</button> <span id="saved" role="status"></span></p>
+  <ul id="items">
+    <li>12 mm mooring line <b>84 m</b></li>
+    <li>8 mm anchor chain <b>30 m</b></li>
+    <li>Fender hook <b>16</b></li>
+    <li>Galvanised shackle <b>112</b></li>
+  </ul>
+</main>
+<div id="palette" role="dialog" aria-label="Commands" hidden>
+  <input id="command" placeholder="Type a command">
+  <ul><li>Add stock</li><li>Count a shelf</li><li>Print labels</li></ul>
+</div>
+<div id="shade" hidden></div>
+<section id="sheet" role="dialog" aria-label="Filter" hidden>
+  <h2>Filter</h2>
+  <label><input type="checkbox" checked> Rope</label>
+  <label><input type="checkbox" checked> Chain</label>
+  <label><input type="checkbox"> Fittings</label>
+  <button id="apply" class="primary">Show items</button>
+</section>
+<script src="app.js"></script>
+</body>
+</html>

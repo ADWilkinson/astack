@@ -58,8 +58,7 @@
     "references/verification.md": [
       "astack",
       "ship",
-      "dogfood",
-      "harden"
+      "dogfood"
     ],
     "scripts/taste.mjs": [
       "web-design",
