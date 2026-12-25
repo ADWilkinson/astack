@@ -1,8 +1,9 @@
 // Checks an agent treats as proof: each case here once passed, failed or hung when it should not have.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { delimiter, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { node as run, parsed, script } from "./helpers";
 
 const temp = mkdtempSync(resolve(tmpdir(), "astack-gates-"));
@@ -238,11 +239,12 @@ const slop = script("deslop", "slop-scan.mjs");
 const fixture = (name: string, body: string) => { const file = resolve(temp, name); mkdirSync(resolve(file, ".."), { recursive: true }); writeFileSync(file, body); return file; };
 const lines = (text: string) => JSON.parse(text).files.flatMap((f: any) => f.hits.map((h: any) => `${h.rule}:${h.line}`));
 
-test("slop-scan finishes quickly on a file with one enormous token", async () => {
+test("slop-scan finishes quickly on one enormous token or line", async () => {
+  fixture("line.py", `${"except ".repeat(74_000)}\n`);
   fixture("token.md", `Logo: data:image/png;base64,${"iVBORw0KGgo".repeat(36_000)}\n\nIdea -> build -> ship.\n`);
-  const started = Date.now(), r = await node([slop, "token.md", "--json"]);
-  expect(lines(r.out)).toEqual(["arrow-chain:3"]);
-  expect(Date.now() - started).toBeLessThan(20_000);
+  const started = Date.now(), r = await node([slop, "token.md", "line.py", "--json"]);
+  expect([lines(r.out), JSON.parse(r.out).scannedFiles]).toEqual([["arrow-chain:3"], 2]);
+  expect(Date.now() - started).toBeLessThan(8000);
 }, 30_000);
 
 test("slop-scan never passes a gate that scanned nothing", async () => {
@@ -277,6 +279,15 @@ test("slop-scan reports the line the phrase is on, and leaves a copyright line a
   }
 });
 
+test("slop-scan flags every form of an except that only passes, and skips dot folders and installed packages", async () => {
+  fixture("swallow/a.py", ["except Exception as e:\n    pass", "except (KeyError, ValueError):\n    pass", "except json.JSONDecodeError:\n    pass", "except KeyError:\n    pass", "except:\n    pass",
+    "except KeyError: pass", "except Exception as e:\n    log(e)", "except KeyError:\n    passed = True", "except KeyError:\n    # nothing to do except the first two:\n    pass_on()"].map(handler => `try:\n    load()\n${handler}\n`).join(""));
+  for (const dir of [".next", ".git", ".turbo", "node_modules"]) fixture(`swallow/${dir}/a.py`, "try:\n    load()\nexcept:\n    pass\n");
+  const r = await node([slop, "swallow", "--json"]);
+  expect(lines(r.out)).toEqual([3, 7, 11, 15, 19, 23].map(line => `swallowed-error:${line}`));
+  expect(JSON.parse(r.out).scannedFiles).toBe(1);
+});
+
 test("slop-scan counts a linked file once and survives links that loop", async () => {
   fixture("links/real/a.md", "Delve into it.\n");
   symlinkSync("real", resolve(temp, "links/copy")); symlinkSync("..", resolve(temp, "links/real/up")); symlinkSync("links/real/a.md", resolve(temp, "alias.md"));
@@ -299,6 +310,12 @@ test("fix-history sees a test outside --path and a name git would quote, and ski
     const r = parsed(await node([script("harden", "fix-history.mjs"), ...args, "--json"], {}, repo));
     expect(r).toMatchObject({ fixes: 2, fixesWithTests: 2, candidates: [] });
   }
+  // The words that mark a chore also turn up in what a real fix was about.
+  const real = ["Stop crash when the route prefix is empty", "Crash on unknown date format", "Orders: fixed a lost suffix", "Regression in changelog parser"];
+  const chores = ["chore: fix lint", "Apply format fixes", "Correct a typo in the crash message", "Add a fixture for the crash", "Readme: broken badge"];
+  for (const [i, subject] of [...real, ...chores].entries()) commit(subject, `src/extra-${i}.ts`);
+  const { candidates } = parsed(await node([script("harden", "fix-history.mjs"), "--json"], {}, repo));
+  expect(candidates.map((c: any) => c.subject).sort()).toEqual([...real].sort());
 });
 
 test("iso names the item it cannot draw instead of writing a broken drawing", async () => {
@@ -331,4 +348,68 @@ test("iso keeps alpha, escapes text and writes where --out says", async () => {
   expect(svg).toContain("Fees &amp; &lt;rates>");
   expect(svg).not.toMatch(/NaN|Infinity|undefined/);
   for (const args of [["good.json", "--ouT", "x.svg"], ["good.json", "--out"], ["good.json", "scene.json"]]) expect((await node([script("web-graphics", "iso.mjs"), ...args])).code).toBe(1);
+});
+
+test("iso makes room for a long label, and leaves a drawing whose labels fit at its size", async () => {
+  const { compile } = await import(script("web-graphics", "iso.mjs"));
+  const box = { box: [0, 0, 0, 2, 2, 1], fill: "#336699" };
+  const view = (...items: unknown[]) => /viewBox="([-\d. ]+)"/.exec(compile({ items: [box, ...items] }))![1].split(" ").map(Number);
+  const [x, , w] = view();
+  expect(view({ label: [1, 1, 1], text: "Shed" })).toEqual(view());
+  const text = "Delivered to the front door", middle = view({ label: [1, 1, 1], text }), start = view({ label: [1, 1, 1], text, anchor: "start" }), end = view({ label: [1, 1, 1], text, anchor: "end" });
+  // About half an em a letter is what a narrow face needs.
+  for (const [, , width] of [middle, start, end]) expect(width).toBeGreaterThan(text.length * 6);
+  expect([start[0], start[0] + start[2] > x + w]).toEqual([x, true]);
+  expect(end[0]).toBeLessThan(x);
+  expect(end[0] + end[2]).toBeCloseTo(x + w, 1);
+});
+
+test("a local file with a query or a fragment opens as that file, and a host is still a host", async () => {
+  fixture("card.html", "<h1>Card</h1>"); fixture("odd#name.html", "<h1>Odd</h1>"); fixture("example.org/index.html", "<h1>A folder named like a site</h1>");
+  const open = async (value: string) => {
+    const r = await node(["--input-type=module", "-e", `import { pageUrl } from ${JSON.stringify(pathToFileURL(script("dogfood", "chrome.mjs")).href)}; console.log(pageUrl(process.argv[1]));`, value]);
+    return (r.out || r.err).trim().replace(pathToFileURL(realpathSync(temp)).href, "TEMP");
+  };
+  const cases = { "card.html": "TEMP/card.html", "card.html?theme=dark": "TEMP/card.html?theme=dark", "card.html#dark": "TEMP/card.html#dark", "./card.html?a=1#b": "TEMP/card.html?a=1#b", "odd#name.html": "TEMP/odd%23name.html",
+    "example.com?theme=dark": "http://example.com?theme=dark", "example.org#pricing": "http://example.org#pricing", "example.com/card.html?theme=dark": "http://example.com/card.html?theme=dark", "localhost:3000/#dark": "http://localhost:3000/#dark" };
+  expect(Object.fromEntries(await Promise.all(Object.keys(cases).map(async value => [value, await open(value)])))).toEqual(cases);
+});
+
+// Each entry is a DESIGN.md typography block and the faces a page may use. An empty list means render-gate does not compare
+// faces, and says so: half a list would fail a sound page, and a wrong one would pass any page.
+test("render-gate reads the faces a design file names", async () => {
+  const { readDesign } = await import(script("web-graphics", "design.mjs"));
+  const read = (name: string, text: string) => readDesign(fixture(`designs/${name}`, text)).fonts;
+  const blocks: [string, string[]][] = [
+    ["body:\n  fontFamily: Inter   # not installed\n  fontWeight: 400\nh1: { fontFamily: Futura, fontSize: 48px }", ["Inter", "Futura"]],
+    [`body:\n  fontFamily: "'Inter', sans-serif"\n  letterSpacing: "-0.02em"`, ["Inter"]],
+    ["body:\n  fontFamily: >-\n    Inter, sans-serif\ncode:\n  fontFamilyMono: Menlo, monospace", ["Inter", "Menlo"]],
+    ["body:\n  fontFamily:\n    - Inter\n    - sans-serif\ntext: Verdana", ["Inter", "Verdana"]],
+    ["display: Futura 700\ntext: Verdana for body copy", ["Futura 700", "Futura", "Verdana for body copy", "Verdana"]],
+    ["name: Futura\nfallback: Georgia, serif", ["Futura", "Georgia"]],
+    ["display: Futura\n\n# the rest\n  body:   # text\n    - Verdana\n    - sans-serif", ["Futura", "Verdana"]],
+    ["text: Verdana\nnumerals: tabular for prices and dates\nscale: 12 / 14 / 16\nweights: 400 and 700\navoid: Arial", ["Verdana"]],
+    ['body:\n  fontFamily: Inter\n  usage: "Display / Hero"', ["Inter"]],
+    ["display: Futura\ntext: var(--body), sans-serif", []],
+    ["display: Futura\ntext: Inter and Inter Tight", []],
+    ["headings: Title Case\nbody: Regular\nscale: [12, 14, 16]", []],
+  ];
+  for (const [block, faces] of blocks) for (const [ending, eol] of [["lf", "\n"], ["crlf", "\r\n"]]) {
+    const text = ["---", "colors:", '  bg: "#ffffff"', "typography:", ...block.split("\n").map(line => /^(#|$)/.test(line) ? line : `  ${line}`), "---", ""].join(eol);
+    expect({ block, ending, faces: read(`${ending}.md`, text) }).toEqual({ block, ending, faces });
+  }
+  expect(read("tokens.json", JSON.stringify({ bg: "#ffffff", fontFamily: ['"Inter"', "sans-serif"] }))).toEqual(["Inter"]);
+  const css = (name: string, rules: string) => read(name, `:root{--bg:#fff;--font-size-lg:var(--step-2);--font-body:var(--face);/* --face: Verdana; */--face:Inter,sans-serif}\n${rules}\n`);
+  expect(css("named.css", 'h1{font-family:var(--font-geist, "Geist")}')).toEqual(["Inter", "Geist"]);
+  // This fallback is what shows when the brand face did not load, so it must not count as one.
+  expect(css("fallback.css", "h1{font-family:var(--font-brand, Arial, sans-serif)}")).toEqual([]);
+});
+
+// Node refuses to start a .cmd file without a shell. Only Windows refuses, so this checks which program is chosen.
+test("modern-web runs npm's own npx on Windows", async () => {
+  const windows = `data:text/javascript,Object.defineProperty(process,"platform",{value:"win32"})`, npm = resolve(temp, "npm folder"), search = ["--import", windows, script("modern-web-guidance", "modern-web.mjs"), "search", 'a "dialog" & echo %PATH%'];
+  fixture("npm folder/node_modules/npm/bin/npx-cli.js", "console.log(JSON.stringify({ args: process.argv.slice(2), telemetry: process.env.DISABLE_TELEMETRY })); process.exitCode = 7;");
+  const r = await node(search, { PATH: `${npm}${delimiter}${process.env.PATH}`, DISABLE_TELEMETRY: "0" });
+  expect([r.code, r.err]).toEqual([7, ""]);
+  expect(parsed(r)).toEqual({ args: ["--yes", "--ignore-scripts", "--package=modern-web-guidance@1.0.3", "--", "modern-web-guidance", "search", 'a "dialog" & echo %PATH%'], telemetry: "1" });
 });

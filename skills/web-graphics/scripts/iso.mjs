@@ -116,7 +116,7 @@ export function compile(scene) {
   const col = c => esc(c.startsWith("$") ? pal[c.slice(1)] : c);
   const P = ([x, y, z]) => [(x - y) * COS * unit, (x + y) * SIN * unit - z * unit];
   const stroke = scene.stroke ? ` stroke="${col(scene.stroke.color)}" stroke-width="${scene.stroke.width ?? 1}" stroke-linejoin="round"` : "";
-  const shapes = [], pts = [];
+  const shapes = [], pts = [], texts = [];
   const poly = (corners, fill, extra = "") => {
     const p = corners.map(P); pts.push(...p);
     return `<polygon points="${p.map(([a, b]) => `${r2(a)},${r2(b)}`).join(" ")}" fill="${fill}"${stroke}${extra}/>`;
@@ -144,8 +144,12 @@ export function compile(scene) {
       return `<path d="${dAttr}" fill="none" stroke="${col(it.stroke ?? "#000")}" stroke-width="${it.width ?? 2}" stroke-linecap="round" stroke-linejoin="round"${it.dash ? ` stroke-dasharray="${esc(it.dash)}"` : ""}${attrs(it)}/>`;
     }
     if (it.label) {
-      const [a, b] = P(it.label); pts.push([a, b]);
-      return `<text x="${r2(a)}" y="${r2(b)}" fill="${col(it.fill ?? "#000")}" font-size="${it.size ?? 12}" text-anchor="${esc(it.anchor ?? "middle")}" font-family="inherit"${attrs(it)}>${esc(it.text)}</text>`;
+      const [a, b] = P(it.label), size = it.size ?? 12, anchor = it.anchor ?? "middle"; pts.push([a, b]);
+      // The page chooses the face, so this is what a wide one takes: more for a capital, and an em for an arrow or CJK.
+      const width = size * [...String(it.text)].reduce((n, c) => n + (c >= "\u2000" ? 1 : /[\p{Lu}mw]/u.test(c) ? 0.8 : 0.6), 0);
+      const left = a - width * (anchor === "start" ? 0 : anchor === "end" ? 1 : 0.5);
+      texts.push([left, b - size, left + width, b + size * 0.3]);
+      return `<text x="${r2(a)}" y="${r2(b)}" fill="${col(it.fill ?? "#000")}" font-size="${size}" text-anchor="${esc(anchor)}" font-family="inherit"${attrs(it)}>${esc(it.text)}</text>`;
     }
     return `<g id="${esc(it.group)}">${order(it.items).map(emit).join("")}</g>`;
   }
@@ -187,8 +191,14 @@ export function compile(scene) {
   for (const it of order(scene.items)) shapes.push(emit(it));
   const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   const sw = scene.stroke?.width ?? 0;
-  const minX = Math.min(...xs) - pad - sw, minY = Math.min(...ys) - pad - sw;
-  const w = Math.max(...xs) - Math.min(...xs) + 2 * (pad + sw), h = Math.max(...ys) - Math.min(...ys) + 2 * (pad + sw);
+  let minX = Math.min(...xs) - pad - sw, minY = Math.min(...ys) - pad - sw;
+  let w = Math.max(...xs) - Math.min(...xs) + 2 * (pad + sw), h = Math.max(...ys) - Math.min(...ys) + 2 * (pad + sw);
+  // A label may use the padding. One whose estimated width needs more than that makes the drawing larger. The page picks the face, so a very wide one can still be cut.
+  for (const [left, top, right, bottom] of texts) {
+    const dx = Math.max(0, minX - left), dy = Math.max(0, minY - top);
+    minX -= dx; minY -= dy;
+    w = Math.max(w + dx, right - minX); h = Math.max(h + dy, bottom - minY);
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r2(minX)} ${r2(minY)} ${r2(w)} ${r2(h)}" width="${Math.ceil(w)}" height="${Math.ceil(h)}" role="img">\n  ${shapes.join("\n  ")}\n</svg>\n`;
 }
 

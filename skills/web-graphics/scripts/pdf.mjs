@@ -81,6 +81,18 @@ const INSPECT = (selector, minPx) => `(() => {
     (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).slice(0, 2).join(".") : "");
   // Not shown covers an ancestor that print hides or fades out. A display: contents element has no box but its text prints.
   const shown = (el, s) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || s.display === "contents";
+  // The boxes that cut off what runs past them, from the element outwards. A plain static box does not hold an absolute
+  // child, only a holder or the page holds a fixed one, and display: contents has no box.
+  const holder = s => [s.transform, s.translate, s.rotate, s.scale, s.perspective, s.filter, s.backdropFilter].some(v => v && v !== "none")
+    || /transform|translate|rotate|scale|perspective|filter/.test(s.willChange) || /paint|layout|strict|content/.test(s.contain) || s.contentVisibility === "auto";
+  const hiding = el => { const boxes = []; let free = ""; for (let up = el; up; up = up.parentElement) {
+    const s = getComputedStyle(up);
+    if (s.display === "contents" || (free && !holder(s) && (s.position === "static" || free === "fixed"))) continue;
+    if (s.overflowX !== "visible" || s.overflowY !== "visible") boxes.push(up);
+    free = /absolute|fixed/.exec(s.position)?.[0] ?? "";
+  } return boxes; };
+  // A 1px one holds words for a screen reader. Print never shows them, so none of them is cut.
+  const spoken = el => hiding(el).some(up => { const b = up.getBoundingClientRect(); return b.width <= 1 && b.height <= 1; });
   const past = (r, box) => r.width > 0 && r.height > 0 && (r.bottom > box.bottom + 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.left < box.left - 1);
   // How much larger or smaller the element paints than its CSS size says. Read from the transforms, because the
   // width of a rotated label is its height.
@@ -99,7 +111,7 @@ const INSPECT = (selector, minPx) => `(() => {
     const spill = [], clip = [], small = [], flagged = new Set();
     for (const el of sheet.querySelectorAll("*")) {
       const s = getComputedStyle(el);
-      if (!shown(el, s) || el.closest("[data-bleed]")) continue;
+      if (!shown(el, s) || el.closest("[data-bleed]") || spoken(el)) continue;
       // Boxes: an image, table or block that leaves the sheet. Report the outermost only.
       if (past(el.getBoundingClientRect(), box) && ![...flagged].some(f => f.contains(el))) {
         flagged.add(el);
@@ -118,9 +130,8 @@ const INSPECT = (selector, minPx) => `(() => {
       });
       if (![...flagged].some(f => f.contains(el)) && rects.some(r => past(r, box))) spill.push(label(el) + ' "' + words + '"');
       // Text cut by a box between it and the sheet that hides its overflow.
-      for (let up = el instanceof SVGElement ? null : el; up && up !== sheet; up = up.parentElement) {
-        const us = getComputedStyle(up);
-        if (us.overflowX === "visible" && us.overflowY === "visible") continue;
+      for (const up of el instanceof SVGElement ? [] : hiding(el)) {
+        if (up.contains(sheet)) break;
         const ub = up.getBoundingClientRect();
         if (rects.some(r => past(r, ub))) {
           clip.push(label(el) + ' "' + words + '" is cut by ' + label(up)); break; }

@@ -1,7 +1,7 @@
 // What the browser scripts must not let through, and must not complain about. Every case here was a real
 // fault: a check that passed a broken page, failed a sound one, or never ended.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { chrome, node, parsed, root, script } from "./helpers";
@@ -58,6 +58,10 @@ test("fi prints help, and refuses options and palettes it does not know", async 
     expect(r.code).toBe(1);
     expect(r.err).toStartWith(`fi: ${message}`);
     expect(r.err).not.toContain("    at ");
+  }
+  for (const frame of ["peak", "", undefined]) {
+    const r = await run("web-graphics", "fi.mjs", "frame", icons, "coins", ...(frame === undefined ? [] : [frame]));
+    expect({ frame, code: r.code, err: r.err }).toEqual({ frame, code: 1, err: "fi: frame needs <name> <frame>, and the frame is a number\n" });
   }
 });
 
@@ -117,7 +121,10 @@ describe.skipIf(!chrome)("in a browser", () => {
   };
   test.concurrent("losing the browser fails the run, and stopping the run takes the browser with it", async () => {
     const [lost, stopped] = await Promise.all([midLoad("lost", "dogfood", "shoot.mjs", "--widths", "390", "--themes", "light"), midLoad("stopped", "launch", "render-gate.mjs")]);
-    for (const pid of inFolder(lost.dir).filter(pid => pid !== lost.p.pid)) process.kill(pid, "SIGKILL");
+    for (const pid of inFolder(lost.dir).filter(pid => pid !== lost.p.pid)) {
+      // Killing the browser ends its helpers, so one may be gone before its turn.
+      try { process.kill(pid, "SIGKILL"); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }
+    }
     expect([await lost.p.exited, await new Response(lost.p.stderr).text()]).toEqual([1, "shoot: browser connection closed\n"]);
     expect(readdirSync(lost.dir)).toEqual([]);
 
@@ -149,6 +156,15 @@ describe.skipIf(!chrome)("in a browser", () => {
     expect(digest.fonts.map((f: any) => f.value)).toEqual([face]);
     expect(digest.warnings.join()).toContain(`"Brand Sans Missing" is asked for but ${face} painted`);
     expect([digest.ground, ...digest.ink.map((i: any) => i.value)]).toEqual(["#f8fafc", "#1d293d", "#2b7fff"]);
+  }, 60000);
+
+  test.concurrent("taste measures every width of an address with a fragment, and keeps the keyframes of each animation", async () => {
+    const page = file("motion.html", `<!doctype html><style>p{animation:fade 1s,slide 2s}@keyframes fade{from{opacity:.5}}@keyframes slide{from{translate:9px}}@keyframes unused{from{opacity:0}}</style><p>Moves twice</p>`);
+    const [fragment, motion] = await Promise.all([run("web-design", "taste.mjs", `${base}/#prices`, "--widths", "1440,390", "--wait", "0", "--out", "fragment-taste", "--json"),
+      run("web-design", "taste.mjs", page, "--widths", "1440", "--wait", "0", "--out", "motion-taste", "--json")]);
+    expect([fragment.code, fragment.err]).toEqual([0, ""]);
+    expect(parsed(fragment).widths.map((w: any) => w.digest.viewport.width)).toEqual([1440, 390]);
+    expect(Object.keys(parsed(motion).widths[0].digest.keyframes)).toEqual(["fade", "slide"]);
   }, 60000);
 
   const gate = async (name: string, body: string, ...args: string[]) => {
@@ -204,6 +220,25 @@ describe.skipIf(!chrome)("in a browser", () => {
     expect(off.findings).toEqual([`copy: missing or changed: "Rates you can keep"`, "colour: rgb(255, 0, 0) is not a token: fill on text"]);
   }, 60000);
 
+  test.concurrent("render-gate holds a page to the faces of its DESIGN.md, and says when it could not", async () => {
+    const design = (name: string, ...typography: string[]) => file(name, ["---", "colors:", '  bg: "#ffffff"', '  ink: "#111111"', "typography:", ...typography.map(line => `  ${line}`), "---", ""].join("\r\n"));
+    const run = async (name: string, ...typography: string[]) => gate(`${name}.html`, card("", "<p>Rates</p>"), "--name", name, "--canvas", "--design", design(`${name}.md`, ...typography));
+    const [other, listed, elsewhere] = await Promise.all([run("faces-other", "text: Inter, sans-serif", "numerals: tabular and even"), run("faces-listed", "display: Futura", `text: ${face}, sans-serif`), run("faces-elsewhere", "text: var(--body)")]);
+    expect(other.findings).toEqual([`fonts: "${face}" is not a face in ${resolve(temp, "faces-other.md")}: p "Rates"`]);
+    expect([listed.findings, elsewhere.findings]).toEqual([[], []]);
+    expect(elsewhere.note).toContain("fonts not compared");
+  }, 60000);
+
+  test.concurrent("iso leaves no label cut off, in the face the page gives it", async () => {
+    const { compile } = await import(script("web-graphics", "iso.mjs"));
+    const label = (text: string, extra = {}) => ({ label: [1, 1, 1], text, ...extra });
+    const svg: string = compile({ padding: 0, items: [{ box: [0, 0, 0, 2, 2, 1], fill: "#eeeeee" }, label("Delivered to the front door of the customer"), label("WAREHOUSE WITH COLD ROOM", { anchor: "start" }),
+      label("Commission mmm www", { anchor: "end", size: 20 }), label("\u6771\u4eac\u90fd\u5343\u4ee3\u7530\u533a \u2192 \u5927\u962a", { size: 30 })] });
+    const [, width, height] = /width="(\d+)" height="(\d+)"/.exec(svg)!;
+    const { findings } = await gate("labels.html", card("svg{display:block}", svg), "--size", `${width}x${height}`, "--canvas");
+    expect(findings.filter((f: string) => f.startsWith("clip"))).toEqual([]);
+  }, 60000);
+
   test.concurrent("pdf keeps another document's pages, and judges size and clipping by what prints", async () => {
     const dir = resolve(temp, "pages");
     mkdirSync(dir);
@@ -211,15 +246,35 @@ describe.skipIf(!chrome)("in a browser", () => {
     const sheet = (body: string) => `<!doctype html><style>@page{size:A4;margin:0}body{margin:0;font:12pt "${face}"}.page{position:relative;width:210mm;height:297mm;overflow:hidden}
       .turned{display:inline-block;margin:40px;font-size:9pt;rotate:0deg;transform:rotate(90deg)}.screen{font-size:4pt}@media print{.screen{display:none}}
       .card{position:relative;overflow:hidden;width:300px;padding:20px}.card h2{line-height:1;overflow:hidden}.blob{position:absolute;right:-40px;bottom:-40px;width:90px;height:90px;border-radius:50%;background:#eee}
-      .cut{width:80px;overflow:hidden;white-space:nowrap}.half{transform:scale(.5)}</style><div class="page">${body}</div>`;
-    const [ok, bad] = await Promise.all([
+      .cut{width:80px;overflow:hidden;white-space:nowrap}.half{transform:scale(.5)}.shut{height:0;overflow:hidden}
+      .spoken{position:absolute;right:0;width:1px;height:1px;overflow:hidden;white-space:nowrap;clip-path:inset(50%)}</style><div class="page">${body}</div>`;
+    const [ok, bad, wrapped] = await Promise.all([
       run("web-graphics", "pdf.mjs", file("report.html", sheet(`<span class="turned">Axis label</span><div class="screen"><p>Only on screen</p></div>
-        <div class="card"><h2>Renewals</h2><p>Forty two customers renewed.</p><i class="blob"></i></div>`)), "--wait", "0", "--json"),
-      run("web-graphics", "pdf.mjs", file("other.html", sheet(`<div class="cut"><p>A line that its box cuts</p></div><p class="half">Half size</p>`)), "--pages", "other-pages", "--wait", "0", "--json"),
+        <div class="card"><h2>Renewals</h2><p>Forty two customers renewed.</p><i class="blob"></i></div>
+        <span class="spoken">Read out by a <b>screen reader</b> and never printed</span>`)), "--wait", "0", "--json"),
+      run("web-graphics", "pdf.mjs", file("other.html", sheet(`<div class="cut"><p>A line that its box cuts</p></div><p class="half">Half size</p><div class="shut">Folded away</div>`)), "--pages", "other-pages", "--wait", "0", "--json"),
+      // The first two boxes hide nothing in them, so the text is not words for a screen reader. The third does cut its line.
+      run("web-graphics", "pdf.mjs", file("wrapped.html", `<main style="display:contents;overflow:hidden">${sheet(`<div class="cut"><p>A line that its box cuts</p></div><div style="width:0;height:0;overflow:hidden"><p class="half" style="position:absolute;top:200px;left:40px">Half size</p></div>
+        <div style="width:90px;height:40px;overflow:hidden;scale:1"><p style="position:absolute;white-space:nowrap">A line a scaled box holds</p></div>`)}</main>`), "--pages", "wrapped-pages", "--wait", "0", "--json"),
     ]);
     expect(parsed(ok).findings).toEqual([]);
     expect(readdirSync(dir).sort()).toEqual(["report-01.png", "report-2.png", "report-chart-2.png", "report-summary-01.png"]);
-    expect(parsed(bad).findings.map((f: any) => f.message)).toEqual([`page 1: p "A line that its box cuts" is cut by div.cut`, `page 1: p.half "Half size" renders at 6.0pt, under 7pt`]);
+    expect(parsed(bad).findings.map((f: any) => f.message)).toEqual([`page 1: p "A line that its box cuts" is cut by div.cut`, `page 1: div.shut "Folded away" is cut by div.shut`, `page 1: p.half "Half size" renders at 6.0pt, under 7pt`]);
+    expect(parsed(wrapped).findings.map((f: any) => f.message)).toEqual([`page 1: p "A line that its box cuts" is cut by div.cut`, `page 1: p "A line a scaled box holds" is cut by div`, `page 1: p.half "Half size" renders at 6.0pt, under 7pt`]);
+  }, 60000);
+
+  test.concurrent("fi draws from a folder with # and % in its name, and serves nothing outside it", async () => {
+    const dir = resolve(temp, "50% off #1"), kit = resolve(root, "skills/web-graphics/kit");
+    cpSync(kit, dir, { recursive: true });
+    file("outside.ts", "export const leaked = true;\n");
+    // The page asks for each and puts the ones it was given in the name of the icon. Only the first may be served.
+    const outside = ["../outside", "./%2e%2e/outside.ts", "./..%2foutside.ts", "./..%5coutside.ts", "/@fs/%2e%2e%2foutside.ts", "/@fs" + encodeURI(resolve(temp, "outside.ts"))];
+    writeFileSync(resolve(dir, "probe.ts"), `const served = ${JSON.stringify(["./fun", ...outside])}.map(path => { const r = new XMLHttpRequest(); r.open('GET', new URL(path, import.meta.url), false); r.send(); return r.status === 200 })
+export const probe = { name: 'served ' + served, frames: 2, layers: [] }\n`);
+    const check = (...args: string[]) => node([script("web-graphics", "fi.mjs"), "check", ...args], dir);
+    const [icons, probe] = await Promise.all([check("icons.ts", "coins"), check("probe.ts")]);
+    expect([icons.code, icons.err, icons.out]).toEqual([0, "", "ok   coins\nfi: 1 icons pass\n"]);
+    expect([probe.code, probe.err, probe.out]).toEqual([0, "", `ok   served true${",false".repeat(outside.length)}\nfi: 1 icons pass\n`]);
   }, 60000);
 
   test.concurrent("fi says why an icons file did not load", async () => {

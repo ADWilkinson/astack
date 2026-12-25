@@ -25,7 +25,7 @@ Suppress deliberate examples with "slop-scan: ignore-line" on the line, or
 const PROSE_EXT = new Set([".md", ".mdx", ".markdown", ".txt", ".html", ".htm"]);
 const UI_EXT = new Set([".tsx", ".jsx", ".vue", ".svelte", ".astro", ".html", ".htm", ".css", ".scss"]);
 const CODE_EXT = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".rs", ".rb", ".swift", ".kt"]);
-const SKIP_DIRS = new Set(["node_modules", "dist", "build", ".git", ".next", ".nuxt", ".svelte-kit", "coverage", "vendor", ".turbo", ".vercel", "out", "target", "__pycache__"]);
+const SKIP_DIRS = new Set(["node_modules", "dist", "build", "coverage", "vendor", "out", "target", "__pycache__"]);
 
 const w = s => new RegExp(`\\b(?:${s})\\b`, "gi");
 // [id, kind, severity, pattern, why]
@@ -80,7 +80,7 @@ const RULES = [
   ["vh-shell", "ui", "info", /\b(?:min-)?h-screen\b|(?:min-)?height:\s*100vh\b/g, "100vh is taller than the visible area on phones; use dvh for app shells and svh for heroes."],
   ["narrating-comment", "code", "info", /(?:\/\/|#)\s*(?:This (?:function|method|component|code)|Function to|Helper (?:function )?to|Initiali[sz]e the|Define the|Create a new|Loop through|Check if|Return the|Import (?:the )?(?:necessary|required))\b/g, "Comment paraphrases the next line; keep comments that explain why."],
   ["placeholder-code", "code", "high", /(?:\/\/|#)\s*(?:TODO:? implement|Add (?:your|more) .{0,30} here|Rest of (?:the )?code|\.\.\. ?existing code|implementation goes here)|\bthrow new Error\(["']Not implemented["']\)/gi, "Placeholder left in shipped code."],
-  ["swallowed-error", "code", "medium", /catch\s*(?:\(\s*\w*\s*\))?\s*\{\s*\}|except(?:\s+\w+)?:\s*\n\s*pass\b/g, "Empty catch hides failures; handle, log with context, or let it throw."],
+  ["swallowed-error", "code", "medium", /catch\s*(?:\(\s*\w*\s*\))?\s*\{\s*\}|^[ \t]*except\b[^:\n]*:\s*pass\b/gm, "Empty catch hides failures; handle, log with context, or let it throw."],
 ];
 const DENSITY = { "em-dash": 1 / 120, "bold-lead-list": 4, "glass": 6, "triad": 1 / 150 };
 

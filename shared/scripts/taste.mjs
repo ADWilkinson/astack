@@ -121,7 +121,7 @@ function digestPage(top, painted, rgba) {
   };
   const vw = innerWidth, vh = innerHeight, docH = Math.max(document.documentElement.scrollHeight, vh);
   const fonts = tally(), types = tally(), inks = tally(), fills = tally(), borders = tally(), radii = tally(),
-    shadows = tally(), gradients = tally(), gaps = tally(), widths = tally(), transitions = tally(), animations = tally();
+    shadows = tally(), gradients = tally(), gaps = tally(), widths = tally(), transitions = tally(), animations = tally(), used = new Set();
   let textChars = 0;
   for (const el of document.querySelectorAll("body *")) {
     const s = getComputedStyle(el);
@@ -137,9 +137,8 @@ function digestPage(top, painted, rgba) {
       add(fonts, face, own);
       const key = `${face} · ${s.fontWeight} · ${px(s.fontSize)}/${s.lineHeight === "normal" ? "normal" : px(s.lineHeight)} · ${s.letterSpacing === "normal" ? "0" : s.letterSpacing}${s.textTransform !== "none" ? " · " + s.textTransform : ""}`;
       const sample = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join(" ").slice(0, 60);
-      const e = types.get(key);
-      add(types, key, own, { face, weight_: s.fontWeight, size: px(s.fontSize), roles: {}, sample });
-      const t = types.get(key); t.roles[roleOf(el)] = (t.roles[roleOf(el)] ?? 0) + own; if (!e) t.sample = sample;
+      add(types, key, own, { size: px(s.fontSize), roles: {}, sample });
+      const t = types.get(key); t.roles[roleOf(el)] = (t.roles[roleOf(el)] ?? 0) + own;
       add(inks, hex(s.color), own);
     }
     const bg = hex(s.backgroundColor);
@@ -157,15 +156,16 @@ function digestPage(top, painted, rgba) {
     if (s.maxWidth !== "none" && s.maxWidth.endsWith("px")) add(widths, s.maxWidth, 1);
     if (s.transitionDuration.split(",").some(d => parseFloat(d) > 0))
       add(transitions, `${s.transitionProperty} ${s.transitionDuration} ${s.transitionTimingFunction}`.slice(0, 160), 1);
-    if (s.animationName && s.animationName !== "none")
+    if (s.animationName && s.animationName !== "none") {
       add(animations, `${s.animationName} ${s.animationDuration} ${s.animationTimingFunction}`.slice(0, 160), 1);
+      for (const name of s.animationName.split(",")) used.add(name.trim());
+    }
   }
   const rootStyle = getComputedStyle(document.documentElement), body = getComputedStyle(document.body);
   const ground = hex(body.backgroundColor) || hex(rootStyle.backgroundColor) || "#ffffff";
   add(fills, ground, Math.max(0, vw * docH - [...fills.values()].reduce((s, e) => s + e.weight, 0)));
   const variables = {}, keyframes = {};
   let unreadable = 0;
-  const used = new Set([...animations.values()].flatMap(a => a.value.split(" ")[0].split(",").map(x => x.trim())));
   const walk = rules => { for (const rule of rules) {
     if (rule.cssRules && !(rule instanceof CSSKeyframesRule)) walk(rule.cssRules);
     if (rule instanceof CSSKeyframesRule && used.has(rule.name)) keyframes[rule.name] = rule.cssText.slice(0, 600);
@@ -291,10 +291,9 @@ async function paintedFaces(page) {
 }
 
 async function measure(browser, o) {
-  const page = await browser.page();
-  await page.send("DOM.enable"); await page.send("CSS.enable");
   mkdirSync(o.out, { recursive: true });
   if (o.image) {
+    const page = await browser.page();
     const data = readFileSync(o.target).toString("base64");
     const type = { ".jpg": "jpeg", ".jpeg": "jpeg", ".webp": "webp", ".gif": "gif" }[extname(o.target).toLowerCase()] ?? "png";
     const ok = await page.evaluate(`new Promise(ok => { const i = new Image(); i.onload = () => ok(true); i.onerror = () => ok(false);
@@ -304,6 +303,9 @@ async function measure(browser, o) {
   }
   const widths = [];
   for (const width of o.widths) {
+    // A tab for each width: opening the same address with a #fragment twice in one tab only scrolls it, and nothing loads.
+    const page = await browser.page();
+    await page.send("DOM.enable"); await page.send("CSS.enable");
     await page.send("Emulation.setDeviceMetricsOverride", { width, height: width < 768 ? 844 : 900, deviceScaleFactor: 1, mobile: width < 768 });
     const { late, status } = await page.open(o.target);
     if (status >= 400) throw new Error(`page returned HTTP ${status}`);
@@ -316,6 +318,7 @@ async function measure(browser, o) {
     const file = join(o.out, `first-${width}.png`);
     writeFileSync(file, await page.screenshot());
     widths.push({ width, screenshot: file, digest });
+    page.close();
   }
   return { source: o.source, widths };
 }

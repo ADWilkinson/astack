@@ -49,3 +49,15 @@ test.concurrent.skipIf(!chrome || !ffmpeg)("film keeps its length under a shorte
   const r = await node([script("launch", "film.mjs"), page, "--size", "320x180", "--fps", "12", "--audio", tone, "--out", "tone.mp4", "--json"]);
   expect(parsed(r)).toMatchObject({ passed: true, duration: 1.5, findings: [] });
 }, 60000);
+
+test.concurrent.skipIf(!chrome || !ffmpeg)("film takes its length from the longest animation, and asks for one when an animation never ends", async () => {
+  const page = (name: string, extra: string) => writeFileSync(resolve(temp, name), `<!doctype html><style>body{margin:0;background:#f6f8fa}div{height:80px;background:#2457d6;animation:g .5s linear both}
+    i{animation:g 1s linear both${extra}}@keyframes g{from{width:10%}to{width:100%}}</style><div></div><i></i>`);
+  page("ends.html", ""); page("loops.html", " infinite");
+  const film = (name: string) => node([script("launch", "film.mjs"), `${name}.html`, "--size", "320x180", "--fps", "12", "--out", `${name}.mp4`, "--json"]);
+  const [ends, loops, help] = await Promise.all([film("ends"), film("loops"), node([script("launch", "film.mjs"), "--help"])]);
+  expect(parsed(ends)).toMatchObject({ passed: true, duration: 1 });
+  expect([loops.code, loops.out]).toEqual([2, ""]);
+  expect(loops.err).toContain("infinite animations have no end");
+  expect(help.out).toContain("A page with an infinite animation has to state its length.");
+}, 60000);

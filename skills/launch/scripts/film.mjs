@@ -20,7 +20,8 @@ Options:
   --size WxH           Frame size in CSS px (default: 1920x1080; 1080x1920 for vertical)
   --fps N              Frames per second (default: 30)
   --duration S         Length in seconds. Otherwise read from window.__film.duration,
-                       <html data-duration="S">, or the end of the longest finite animation.
+                       <html data-duration="S">, or the end of the longest animation.
+                       A page with an infinite animation has to state its length.
   --theme light|dark   Colour scheme to emulate (default: light)
   --audio FILE         Mux this audio track (cut or padded to the video)
   --poster FILE        Also write a PNG of one frame (see --poster-at)

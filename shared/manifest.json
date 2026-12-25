@@ -37,6 +37,11 @@
       "web-graphics",
       "launch"
     ],
+    "scripts/design.mjs": [
+      "web-design",
+      "web-graphics",
+      "launch"
+    ],
     "scripts/modern-web.mjs": [
       "modern-web-guidance",
       "astack",

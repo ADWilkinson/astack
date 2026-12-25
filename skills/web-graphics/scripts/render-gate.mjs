@@ -8,6 +8,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 import { launch, pageUrl, rgba, sleep } from "./chrome.mjs";
+import { GENERIC, lead, readDesign } from "./design.mjs";
 
 const HELP = `render-gate: render at each size and gate fonts, copy, clipping and brand tokens
 
@@ -49,9 +50,6 @@ Exit codes: 0 passed; 1 findings (fix and run again); 2 the check could not run
 (bad arguments, unreadable --design, no browser, a page that would not load).
 Exit 2 is never a pass. Set CHROME_PATH to choose the browser.
 `;
-
-const GENERIC = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-sans-serif", "ui-serif",
-  "ui-monospace", "ui-rounded", "math", "emoji", "fangsong", "-apple-system", "blinkmacsystemfont", "inherit", "initial"]);
 
 class Unchecked extends Error {}
 
@@ -96,26 +94,9 @@ function parse(argv) {
 }
 
 const norm = s => s.toLowerCase().replace(/["']/g, "").replace(/\b(variable|vf|var)\b/g, "").replace(/[\s_-]+/g, "");
-const lead = family => (family.split(",").map(f => f.trim().replace(/^["']|["']$/g, "")).find(Boolean) ?? "");
 const sameFamily = (a, b) => { const x = norm(a), y = norm(b); return !!x && x === y; };
 // PostScript names carry a style suffix ("Fraunces-SemiBold"); the family is its prefix.
 const samePostScript = (ps, family) => { const x = norm(ps.split("-")[0]), y = norm(family); return !!x && x === y; };
-
-// Brand tokens: the colours written in the token source, and the lead face of each typography entry.
-function readDesign(file) {
-  if (!existsSync(file)) throw new Unchecked(`--design not found: ${file}`);
-  const raw = readFileSync(file, "utf8");
-  const fm = /^---\n([\s\S]*?)\n---/.exec(raw);
-  const source = extname(file).toLowerCase() === ".md" ? (fm ? fm[1] : "") : raw;
-  const colors = [...new Set([...source.matchAll(/#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\([^()]*\)/gi)].map(m => m[0].toLowerCase()))];
-  const fonts = new Set();
-  const typo = /(?:^|\n)typography:\s*\n((?:[ \t]+.*\n?)*)/.exec(source);
-  if (typo) for (const m of typo[1].matchAll(/^[ \t]+[\w-]+:\s*["']([^"'\n]+)["']/gm)) { const f = lead(m[1]); if (f && !GENERIC.has(f.toLowerCase())) fonts.add(f); }
-  for (const m of source.matchAll(/(?:font-family|--font[\w-]*)\s*:\s*([^;}\n]+)/gi)) { const f = lead(m[1]); if (f && !GENERIC.has(f.toLowerCase()) && !f.startsWith("var(")) fonts.add(f); }
-  for (const m of source.matchAll(/"(?:fontFamily|family|font)"\s*:\s*"([^"]+)"/g)) { const f = lead(m[1]); if (f && !GENERIC.has(f.toLowerCase())) fonts.add(f); }
-  if (!colors.length && !fonts.size) throw new Unchecked(`--design has no colour or font tokens: ${file}`);
-  return { colors, fonts: [...fonts] };
-}
 
 // Runs in the page: tags every visible element that paints its own text and
 // reports what the checks need, without changing layout.
@@ -301,8 +282,10 @@ async function renderOne(browser, o, design, size) {
 
     for (const e of [...new Set(issues.console)].slice(0, 5)) add("page", `console: ${e}`);
     for (const e of [...new Set(issues.requests)].slice(0, 5)) add("page", `request failed: ${e}`);
-    const note = page.width > size.width ? `laid out ${page.width}px wide as a phone does without a viewport tag; add the tag, or pass --canvas for a card, slide or frame`
-      : page.canvas ? null : `${page.height}px tall, so checked as a page that scrolls; for a card, slide or frame pass --canvas`;
+    const notes = [page.width > size.width ? `laid out ${page.width}px wide as a phone does without a viewport tag; add the tag, or pass --canvas for a card, slide or frame`
+      : page.canvas ? null : `${page.height}px tall, so checked as a page that scrolls; for a card, slide or frame pass --canvas`,
+      design && !design.fonts.length ? `fonts not compared with ${o.design}: no face, or one that points somewhere else` : null];
+    const note = notes.filter(Boolean).join("; ") || null;
     return { size: `${size.width}x${size.height}`, file, canvas: page.canvas, painted: [...painted], findings, note };
   } finally { cdp.close(); }
 }

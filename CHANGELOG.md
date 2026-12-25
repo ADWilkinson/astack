@@ -4,6 +4,20 @@
 
 - `web-design` names one more tell: a coloured tab or notch sticking out of a card's top edge. From birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb).
 
+Faults in the bundled scripts:
+
+- `modern-web` works on Windows, where every command used to fail with "Could not run pinned Modern Web Guidance through npm".
+- `fix-history` counts a fix whose subject says prefix or suffix, and a crash, bug, hotfix or regression whose subject says format, such as "Crash on unknown date format". It used to drop them.
+- `slop-scan` flags `except Exception as e:`, `except (KeyError, ValueError):` and `except json.JSONDecodeError:` when all they do is `pass`, on the same line or the next. A `--fail-on medium` gate can fail on code it used to pass.
+- `iso` makes the drawing larger when a label looks too long for it. The width is an estimate, because the page picks the face.
+- `shoot`, `render-gate`, `taste`, `film` and `pdf` open a local `card.html?theme=dark` or `card.html#dark`. They used to look for a website called `card.html`.
+- `fi frame` refuses a frame that is not a number. It used to draw frame 0.
+- `fi` works on Windows, and from a folder with `#` or `%` in its name.
+- `render-gate --design` reads the faces of a `DESIGN.md` with Windows line endings, no quotes, quotes inside quotes, lists, or values such as `Futura 700`. It used to skip the font check without saying so, or fail a sound page because it had read only some of the faces. A page in the wrong face can fail now. When a file names a face it cannot follow, such as `var(--body)` with no definition, the report says the fonts were not compared.
+- `taste` lists the keyframes of every animation on an element, not only the first, and measures more than one width of an address that ends in a `#fragment`.
+- `pdf` no longer reports text meant only for screen readers as cut off, or absolutely placed text that the box around it does not hold.
+- `film --help` says that a page with an infinite animation has to state its length. The script always asked for one.
+
 ## 0.17.0
 
 The scripts that drive a browser now share one helper, `chrome.mjs`, and an audit of all of them turned up checks that passed broken work, failed sound work or never ended.
