@@ -6,6 +6,7 @@
 - Seven instructions told an agent something wrong. `context` gave a pull request command that `gh` refuses to run, and an issue command that leaves out the title and first post when its output is piped. Both work now, and it also fetches the comments on lines of code. `launch`'s contact sheet covers the whole film instead of its first seven seconds. `web-graphics` checks a share card with `render-gate`, which catches a missing font; `shoot` passes it. `web-design` no longer says loading regions stop at eighty, says when `--shift` really exits 2, and points at the exceptions to its 300ms rule.
 - The skills say less twice. Many rules that a skill repeated in its own reference are stated once, and `deslop` keeps its code patterns in a file of their own, so a writing task no longer loads them.
 - The package no longer carries the installer's source next to the built copy.
+- `ship`'s guide to faster CI gives each commit on the default branch its own `concurrency` group. With the example it used to give, a newer push cancelled a run that was still waiting, so that commit was never checked.
 
 Faults in the bundled scripts:
 

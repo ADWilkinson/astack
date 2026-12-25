@@ -23,12 +23,12 @@ Write down the wall-clock time from push to the last required check over the las
 | Fill shards by recorded time | Splitting by file count leaves one shard with the slow files. Keep the last run's timings and balance on them. Playwright, Jest and Vitest take `--shard=i/n`, which splits by file. Playwright splits by test once `fullyParallel: true` is set, so try that first; otherwise, to balance by time, generate each shard's file list from the previous run's JUnit timings. |
 | Faster tools for the same check | A native type checker or linter can replace a slow one when it reports the same errors on this repo. Run both once and compare the output before switching, and do not drop rules to make the switch. |
 | Cache what is deterministic | The dependency store keyed on the lockfile, build output keyed on inputs, browser binaries. A cache keyed too loosely serves a stale build; key it on what changes the result. |
-| Stop superseded runs | A `concurrency` group per workflow and ref on PR workflows (below), so a new push ends the old run. |
+| Stop superseded runs | A `concurrency` group per workflow and pull request (below), so a new push ends the old run. On the default branch, give each commit its own group: in a shared one, a newer push cancels a run that is still waiting, and that commit is never checked. |
 | Skip work, not checks | Path filters may skip a job that cannot be affected. A required check must still report, or the PR hangs or merges unchecked. |
 
 ```yaml
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 ```
 
