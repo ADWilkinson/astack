@@ -596,9 +596,11 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
     });
     if (!options.dryRun) {
       const selection = updating ? undefined : options.skills.length ? options.skills : "all";
+      // Reinstalling one skill of a full install does not give up the skills later releases add. Only a receipt can say
+      // the install was full: with --skill, legacyAll has looked at nothing but the named skills.
       const receipts = installs.flatMap(installation =>
         receiptPlan(installation, release, plan.filter(item => item.agent === installation.agent),
-          selection ?? (legacyAll.has(installation) ? "all" : undefined)));
+          installation.receipt?.selection === "all" ? "all" : selection ?? (legacyAll.has(installation) ? "all" : undefined)));
       uninterrupted(() => applyPlan(plan, receipts));
     }
     if (updating) {
