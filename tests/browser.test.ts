@@ -121,7 +121,10 @@ describe.skipIf(!chrome)("in a browser", () => {
   };
   test.concurrent("losing the browser fails the run, and stopping the run takes the browser with it", async () => {
     const [lost, stopped] = await Promise.all([midLoad("lost", "dogfood", "shoot.mjs", "--widths", "390", "--themes", "light"), midLoad("stopped", "launch", "render-gate.mjs")]);
-    for (const pid of inFolder(lost.dir).filter(pid => pid !== lost.p.pid)) process.kill(pid, "SIGKILL");
+    for (const pid of inFolder(lost.dir).filter(pid => pid !== lost.p.pid)) {
+      // Killing the browser ends its helpers, so one may be gone before its turn.
+      try { process.kill(pid, "SIGKILL"); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error; }
+    }
     expect([await lost.p.exited, await new Response(lost.p.stderr).text()]).toEqual([1, "shoot: browser connection closed\n"]);
     expect(readdirSync(lost.dir)).toEqual([]);
 
