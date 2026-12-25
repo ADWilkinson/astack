@@ -150,7 +150,7 @@ async function capture(cdp, o, width, theme) {
       for (const img of document.images) img.loading = "eager";
       const loaded = [...document.images].filter(img => !img.complete).map(img => new Promise(r => { img.addEventListener("load", r); img.addEventListener("error", r); }));
       await Promise.race([Promise.all(loaded), new Promise(r => setTimeout(r, 3000))]);
-    })()`);
+    })()`).catch(() => {}); // The page went somewhere else meanwhile. Capture where it went.
     await sleep(o.wait);
   }
   let t0 = Date.now();
@@ -298,8 +298,9 @@ async function capture(cdp, o, width, theme) {
       selectableControls, regions };
   })()`);
   if (!o.frames) {
-    // Past 16,384 pixels Chrome draws the top of the page again, so a taller page takes several pictures.
-    const tall = Math.floor(16384 / o.scale), parts = o.full ? Math.ceil(l.height / tall) : 1;
+    // Chrome draws the top of the page again past the tallest picture it can hold: 16,384 pixels on a graphics card,
+    // 8,192 in some software rendering. So a taller page takes several pictures.
+    const tall = Math.floor(8192 / o.scale), parts = o.full ? Math.ceil(l.height / tall) : 1;
     for (let part = 0; part < parts; part++) {
       const file = join(o.out, `${base}${part ? `-${part + 1}` : ""}.png`), y = part * tall;
       const clip = parts > 1 ? { clip: { x: 0, y, width: l.scrollWidth, height: Math.min(tall, l.height - y), scale: 1 } } : {};

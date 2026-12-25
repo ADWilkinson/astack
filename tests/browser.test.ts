@@ -26,7 +26,7 @@ beforeAll(() => {
     switch (pathname) {
       case "/": return html("<h1>Fine</h1>");
       case "/drawing": return new Response(drawing, { headers: { "content-type": "image/svg+xml" } });
-      case "/blue": return new Response(`<svg xmlns="http://www.w3.org/2000/svg" width="390" height="500"><rect width="390" height="500" fill="#00f"/></svg>`, { headers: { "content-type": "image/svg+xml" } });
+      case "/blue": return Bun.sleep(400).then(() => new Response(`<svg xmlns="http://www.w3.org/2000/svg" width="390" height="500"><rect width="390" height="500" fill="#00f"/></svg>`, { headers: { "content-type": "image/svg+xml" } }));
       case "/page.svg": return new Response("<!doctype html><h1>A page about a drawing</h1>", { headers: { "content-type": "text/html" } });
       case "/alert": return html(`<script>alert("Read me first")</script><h1>After the alert</h1>`);
       case "/frame": return html(`<h1>Sound page</h1><iframe src="/gone"></iframe>`);
@@ -101,9 +101,9 @@ describe.skipIf(!chrome)("in a browser", () => {
   }, 60000);
 
   test.concurrent("shoot --full shows a tall page once, down to a lazy picture at the end", async () => {
-    // At the default scale of 2, one picture holds 8,192px of page. The page's own load handler has to survive.
-    const page = file("full-tall.html", `<!doctype html>${phone}<style>body{margin:0}div,img{display:block;width:100%;height:8192px}img{height:500px;opacity:0}</style>
-      <div style="background:#f00"></div><div style="background:#0f0"></div><img alt="" loading="lazy" onload="this.style.opacity = 1" src="${base}/blue">`);
+    // At the default scale of 2, one picture holds 4,096px of page. The page's own load handler has to survive.
+    const page = file("full-tall.html", `<!doctype html>${phone}<style>body{margin:0}div,img{display:block;width:100%;height:4096px}img{height:500px;opacity:0}</style>
+      ${["#f00", "#0f0", "#ff0"].map(colour => `<div style="background:${colour}"></div>`).join("")}<img alt="" loading="lazy" onload="this.style.opacity = 1" src="${base}/blue">`);
     const r = await run("launch", "shoot.mjs", page, "--full", "--widths", "390", "--themes", "light", "--wait", "0", "--out", "full-tall", "--json");
     const pictures = parsed(r).captures[0].files.map((path: string) => {
       const png = readFileSync(resolve(temp, path)), data = [];
@@ -111,7 +111,14 @@ describe.skipIf(!chrome)("in a browser", () => {
       // A picture's first pixel is stored as it is, after the row's filter byte.
       return [basename(path), png.readUInt32BE(20), inflateSync(Buffer.concat(data)).subarray(1, 4).toString("hex")];
     });
-    expect(pictures).toEqual([["390-light.png", 16384, "ff0000"], ["390-light-2.png", 16384, "00ff00"], ["390-light-3.png", 1000, "0000ff"]]);
+    expect(pictures).toEqual([["390-light.png", 8192, "ff0000"], ["390-light-2.png", 8192, "00ff00"], ["390-light-3.png", 8192, "ffff00"], ["390-light-4.png", 1000, "0000ff"]]);
+  }, 60000);
+
+  test.concurrent("shoot --full captures where a page went while its pictures were loading", async () => {
+    const page = file("full-moves.html", `<!doctype html>${phone}<div style="height:9000px"></div><img alt="" loading="lazy" src="${base}/stall?full-moves">
+      <script>addEventListener("load", () => setTimeout(() => location.replace("${base}/"), 500))</script>`);
+    const r = await run("launch", "shoot.mjs", page, "--full", "--widths", "390", "--themes", "light", "--out", "full-moves", "--json");
+    expect([r.code, parsed(r).captures[0].files.length, parsed(r).captures[0].scrollHeight]).toEqual([0, 1, 844]);
   }, 60000);
 
   test.concurrent("shoot --shift compares every marked region, not the first 80", async () => {
