@@ -240,11 +240,11 @@ const fixture = (name: string, body: string) => { const file = resolve(temp, nam
 const lines = (text: string) => JSON.parse(text).files.flatMap((f: any) => f.hits.map((h: any) => `${h.rule}:${h.line}`));
 
 test("slop-scan finishes quickly on one enormous token or line", async () => {
-  fixture("line.py", `${"except ".repeat(70_000)}\n`);
+  fixture("line.py", `${"except ".repeat(74_000)}\n`);
   fixture("token.md", `Logo: data:image/png;base64,${"iVBORw0KGgo".repeat(36_000)}\n\nIdea -> build -> ship.\n`);
   const started = Date.now(), r = await node([slop, "token.md", "line.py", "--json"]);
-  expect(lines(r.out)).toEqual(["arrow-chain:3"]);
-  expect(Date.now() - started).toBeLessThan(20_000);
+  expect([lines(r.out), JSON.parse(r.out).scannedFiles]).toEqual([["arrow-chain:3"], 2]);
+  expect(Date.now() - started).toBeLessThan(8000);
 }, 30_000);
 
 test("slop-scan never passes a gate that scanned nothing", async () => {
@@ -373,6 +373,32 @@ test("a local file with a query or a fragment opens as that file, and a host is 
   const cases = { "card.html": "TEMP/card.html", "card.html?theme=dark": "TEMP/card.html?theme=dark", "card.html#dark": "TEMP/card.html#dark", "./card.html?a=1#b": "TEMP/card.html?a=1#b", "odd#name.html": "TEMP/odd%23name.html",
     "example.com?theme=dark": "http://example.com?theme=dark", "example.org#pricing": "http://example.org#pricing", "example.com/card.html?theme=dark": "http://example.com/card.html?theme=dark", "localhost:3000/#dark": "http://localhost:3000/#dark" };
   expect(Object.fromEntries(await Promise.all(Object.keys(cases).map(async value => [value, await open(value)])))).toEqual(cases);
+});
+
+// Each entry is a DESIGN.md typography block and the faces a page may use. An empty list means render-gate does not compare
+// faces, and says so: half a list would fail a sound page, and a wrong one would pass any page.
+test("render-gate reads the faces a design file names", async () => {
+  const { readDesign } = await import(script("web-graphics", "design.mjs"));
+  const read = (name: string, text: string) => readDesign(fixture(`designs/${name}`, text)).fonts;
+  const blocks: [string, string[]][] = [
+    ["body:\n  fontFamily: Inter   # not installed\n  fontWeight: 400\nh1: { fontFamily: Futura, fontSize: 48px }", ["Inter", "Futura"]],
+    [`body:\n  fontFamily: "'Inter', sans-serif"\n  letterSpacing: "-0.02em"`, ["Inter"]],
+    ["body:\n  fontFamily: >-\n    Inter, sans-serif\ncode:\n  fontFamilyMono: Menlo, monospace", ["Inter", "Menlo"]],
+    ["body:\n  fontFamily:\n    - Inter\n    - sans-serif\ntext: Verdana", ["Inter", "Verdana"]],
+    ["display: Futura 700\ntext: Verdana for body copy", ["Futura 700", "Futura", "Verdana for body copy", "Verdana"]],
+    ["name: Futura\nfallback: Georgia, serif", ["Futura", "Georgia"]],
+    ["display: Futura\n\n# the rest\n  body:   # text\n    - Verdana\n    - sans-serif", ["Futura", "Verdana"]],
+    ["text: Verdana\nnumerals: tabular for prices and dates\nscale: 12 / 14 / 16\nweights: 400 and 700\navoid: Arial", ["Verdana"]],
+    ["display: Futura\ntext: var(--body), sans-serif", []],
+    ["display: Futura\ntext: Inter and Inter Tight", []],
+    ["headings: Title Case\nbody: Regular\nscale: [12, 14, 16]", []],
+  ];
+  for (const [block, faces] of blocks) for (const [ending, eol] of [["lf", "\n"], ["crlf", "\r\n"]]) {
+    const text = ["---", "colors:", '  bg: "#ffffff"', "typography:", ...block.split("\n").map(line => /^(#|$)/.test(line) ? line : `  ${line}`), "---", ""].join(eol);
+    expect({ block, ending, faces: read(`${ending}.md`, text) }).toEqual({ block, ending, faces });
+  }
+  expect(read("tokens.json", JSON.stringify({ bg: "#ffffff", fontFamily: ['"Inter"', "sans-serif"] }))).toEqual(["Inter"]);
+  expect(read("tokens.css", ":root{--bg:#fff;--font-size-lg:1.25rem;--font-body:var(--face);--face:Inter,sans-serif}\nh1{font-family:var(--missing, Futura)}\n")).toEqual(["Inter", "Futura"]);
 });
 
 // Node refuses to start a .cmd file without a shell. Only Windows refuses, so this checks which program is chosen.

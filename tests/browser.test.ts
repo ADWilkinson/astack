@@ -220,25 +220,13 @@ describe.skipIf(!chrome)("in a browser", () => {
     expect(off.findings).toEqual([`copy: missing or changed: "Rates you can keep"`, "colour: rgb(255, 0, 0) is not a token: fill on text"]);
   }, 60000);
 
-  test.concurrent("render-gate reads the faces of a DESIGN.md in its usual forms, and nothing else as a face", async () => {
-    const design = (name: string, ...typography: string[]) => file(name, ["---", "colors:", '  bg: "#ffffff"', '  ink: "#111111"', "typography:", ...typography.map(line => `  ${line}`), "---", ""].join(name.startsWith("crlf") ? "\r\n" : "\n"));
-    const designs = {
-      "crlf.md": design("crlf.md", "text: Inter, sans-serif"),
-      "nested.md": design("nested.md", "body:", "  fontFamily: Inter   # not on this machine", "  fontWeight: 400"),
-      "tokens.json": file("tokens.json", JSON.stringify({ colors: ["#ffffff", "#111111"], fontFamily: ["Inter", "sans-serif"] }, null, 2)),
-      "listed.md": design("listed.md", `text: ${face}`, "mono: [Menlo, monospace]", "numerals: tabular", "scale: [12, 14, 16]"),
-      "nested-quotes.md": design("nested-quotes.md", "body:", `  fontFamily: "'Inter', sans-serif"`),
-      // Every one of these names the page's face somewhere, or a face the script cannot follow.
-      "weights.md": design("weights.md", "display: Futura 700", `text: ${face} 400`),
-      "names.md": design("names.md", "body:", `  name: ${face}`, "  fallback: Georgia, serif"),
-      "yaml-list.md": design("yaml-list.md", "display: Futura", "body:", `  - ${face}`, "  - sans-serif"),
-      "sizes.md": design("sizes.md", "display: Futura", `text: ${face}, 16px/1.6`),
-      "elsewhere.md": design("elsewhere.md", "display: Futura", "text: var(--font-body), sans-serif"),
-      "faceless.md": design("faceless.md", "numerals: tabular   # money and dates", "case: Sentence case", "scale: [12, 14, 16]"),
-    };
-    const found = await Promise.all(Object.entries(designs).map(async ([name, path]) => [name, (await gate(`${name}.html`, card("", "<p>Rates</p>"), "--name", name, "--design", path)).findings]));
-    const other = (name: keyof typeof designs) => [`fonts: "${face}" is not a face in ${designs[name]}: p "Rates"`];
-    expect(Object.fromEntries(found)).toEqual({ "crlf.md": other("crlf.md"), "nested.md": other("nested.md"), "tokens.json": other("tokens.json"), "nested-quotes.md": other("nested-quotes.md"), "listed.md": [], "weights.md": [], "names.md": [], "yaml-list.md": [], "sizes.md": [], "elsewhere.md": [], "faceless.md": [] });
+  test.concurrent("render-gate holds a page to the faces of its DESIGN.md, and says when it could not", async () => {
+    const design = (name: string, ...typography: string[]) => file(name, ["---", "colors:", '  bg: "#ffffff"', '  ink: "#111111"', "typography:", ...typography.map(line => `  ${line}`), "---", ""].join("\r\n"));
+    const run = async (name: string, ...typography: string[]) => gate(`${name}.html`, card("", "<p>Rates</p>"), "--name", name, "--canvas", "--design", design(`${name}.md`, ...typography));
+    const [other, listed, elsewhere] = await Promise.all([run("other", "text: Inter, sans-serif", "numerals: tabular and even"), run("listed", "display: Futura", `text: ${face}, sans-serif`), run("elsewhere", "text: var(--body)")]);
+    expect(other.findings).toEqual([`fonts: "${face}" is not a face in ${resolve(temp, "other.md")}: p "Rates"`]);
+    expect([listed.findings, elsewhere.findings]).toEqual([[], []]);
+    expect(elsewhere.note).toContain("fonts not compared");
   }, 60000);
 
   test.concurrent("iso leaves no label cut off, in the face the page gives it", async () => {
@@ -265,13 +253,14 @@ describe.skipIf(!chrome)("in a browser", () => {
         <div class="card"><h2>Renewals</h2><p>Forty two customers renewed.</p><i class="blob"></i></div>
         <span class="spoken">Read out by a <b>screen reader</b> and never printed</span>`)), "--wait", "0", "--json"),
       run("web-graphics", "pdf.mjs", file("other.html", sheet(`<div class="cut"><p>A line that its box cuts</p></div><p class="half">Half size</p><div class="shut">Folded away</div>`)), "--pages", "other-pages", "--wait", "0", "--json"),
-      // Neither box hides what is in it, so neither makes the text inside words for a screen reader.
-      run("web-graphics", "pdf.mjs", file("wrapped.html", `<main style="display:contents;overflow:hidden">${sheet(`<div class="cut"><p>A line that its box cuts</p></div><div style="width:0;height:0;overflow:hidden"><p class="half" style="position:absolute;top:200px;left:40px">Half size</p></div>`)}</main>`), "--pages", "wrapped-pages", "--wait", "0", "--json"),
+      // The first two boxes hide nothing in them, so the text is not words for a screen reader. The third does cut its line.
+      run("web-graphics", "pdf.mjs", file("wrapped.html", `<main style="display:contents;overflow:hidden">${sheet(`<div class="cut"><p>A line that its box cuts</p></div><div style="width:0;height:0;overflow:hidden"><p class="half" style="position:absolute;top:200px;left:40px">Half size</p></div>
+        <div style="width:90px;height:40px;overflow:hidden;scale:1"><p style="position:absolute;white-space:nowrap">A line a scaled box holds</p></div>`)}</main>`), "--pages", "wrapped-pages", "--wait", "0", "--json"),
     ]);
     expect(parsed(ok).findings).toEqual([]);
     expect(readdirSync(dir).sort()).toEqual(["report-01.png", "report-2.png", "report-chart-2.png", "report-summary-01.png"]);
     expect(parsed(bad).findings.map((f: any) => f.message)).toEqual([`page 1: p "A line that its box cuts" is cut by div.cut`, `page 1: div.shut "Folded away" is cut by div.shut`, `page 1: p.half "Half size" renders at 6.0pt, under 7pt`]);
-    expect(parsed(wrapped).findings.map((f: any) => f.message)).toEqual([`page 1: p "A line that its box cuts" is cut by div.cut`, `page 1: p.half "Half size" renders at 6.0pt, under 7pt`]);
+    expect(parsed(wrapped).findings.map((f: any) => f.message)).toEqual([`page 1: p "A line that its box cuts" is cut by div.cut`, `page 1: p "A line a scaled box holds" is cut by div`, `page 1: p.half "Half size" renders at 6.0pt, under 7pt`]);
   }, 60000);
 
   test.concurrent("fi draws from a folder with # and % in its name, and serves nothing outside it", async () => {

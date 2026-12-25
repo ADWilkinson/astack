@@ -13,9 +13,9 @@ Faults in the bundled scripts:
 - `shoot`, `render-gate`, `taste`, `film` and `pdf` open a local `card.html?theme=dark` or `card.html#dark`. They used to look for a website called `card.html`.
 - `fi frame` refuses a frame that is not a number. It used to draw frame 0.
 - `fi` works on Windows, and from a folder with `#` or `%` in its name.
-- `render-gate --design` reads the faces in nearly any `DESIGN.md`: Windows line endings, no quotes, quotes inside quotes, lists, `Futura 700`. It used to skip the font check without saying so, or fail a sound page because it had read only some of the faces. A page in the wrong face can fail now. When a file names a face it cannot follow, such as `var(--body)` with no definition, the report says the fonts were not compared.
+- `render-gate --design` reads the faces of a `DESIGN.md` with Windows line endings, no quotes, quotes inside quotes, lists, or values such as `Futura 700`. It used to skip the font check without saying so, or fail a sound page because it had read only some of the faces. A page in the wrong face can fail now. When a file names a face it cannot follow, such as `var(--body)` with no definition, the report says the fonts were not compared.
 - `taste` lists the keyframes of every animation on an element, not only the first, and measures more than one width of an address that ends in a `#fragment`.
-- `pdf` no longer reports text meant only for screen readers as cut off, or text that a box cannot cut because it is placed outside it.
+- `pdf` no longer reports text meant only for screen readers as cut off, or absolutely placed text that the box around it does not hold.
 - `film --help` says that a page with an infinite animation has to state its length. The script always asked for one.
 
 ## 0.17.0

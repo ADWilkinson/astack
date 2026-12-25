@@ -81,12 +81,15 @@ const INSPECT = (selector, minPx) => `(() => {
     (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).slice(0, 2).join(".") : "");
   // Not shown covers an ancestor that print hides or fades out. A display: contents element has no box but its text prints.
   const shown = (el, s) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || s.display === "contents";
-  // The boxes that cut off what runs past them, from the element outwards. An absolute child is not held by a static box,
-  // and display: contents has no box.
-  const hiding = el => { const boxes = []; let free = false; for (let up = el; up; up = up.parentElement) {
-    const s = getComputedStyle(up), holds = s.position !== "static" || s.transform !== "none";
-    if ((s.overflowX !== "visible" || s.overflowY !== "visible") && s.display !== "contents" && (holds || !free)) boxes.push(up);
-    if (holds) free = /absolute|fixed/.test(s.position);
+  // The boxes that cut off what runs past them, from the element outwards. A plain static box does not hold an absolute
+  // child, only a holder or the page holds a fixed one, and display: contents has no box.
+  const holder = s => [s.transform, s.translate, s.rotate, s.scale, s.perspective, s.filter, s.backdropFilter].some(v => v && v !== "none")
+    || /transform|translate|rotate|scale|perspective|filter/.test(s.willChange) || /paint|layout|strict|content/.test(s.contain) || s.contentVisibility === "auto";
+  const hiding = el => { const boxes = []; let free = ""; for (let up = el; up; up = up.parentElement) {
+    const s = getComputedStyle(up);
+    if (s.display === "contents" || (free && !holder(s) && (s.position === "static" || free === "fixed"))) continue;
+    if (s.overflowX !== "visible" || s.overflowY !== "visible") boxes.push(up);
+    free = /absolute|fixed/.exec(s.position)?.[0] ?? "";
   } return boxes; };
   // A 1px one holds words for a screen reader. Print never shows them, so none of them is cut.
   const spoken = el => hiding(el).some(up => { const b = up.getBoundingClientRect(); return b.width <= 1 && b.height <= 1; });
