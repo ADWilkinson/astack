@@ -193,7 +193,7 @@ export function compile(scene) {
   const sw = scene.stroke?.width ?? 0;
   let minX = Math.min(...xs) - pad - sw, minY = Math.min(...ys) - pad - sw;
   let w = Math.max(...xs) - Math.min(...xs) + 2 * (pad + sw), h = Math.max(...ys) - Math.min(...ys) + 2 * (pad + sw);
-  // A label may use the padding. One that needs more than that makes the drawing larger, so it is never cut off.
+  // A label may use the padding. One whose estimated width needs more than that makes the drawing larger. The page picks the face, so a very wide one can still be cut.
   for (const [left, top, right, bottom] of texts) {
     const dx = Math.max(0, minX - left), dy = Math.max(0, minY - top);
     minX -= dx; minY -= dy;

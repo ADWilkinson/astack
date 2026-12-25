@@ -25,7 +25,7 @@ export function pageUrl(value) {
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(value)) return value;
   if (existsSync(value)) return pathToFileURL(resolve(value)).href;
   const [, file, query] = /^([^?#]*)([^]*)$/.exec(value);
-  if (existsSync(file)) return pathToFileURL(resolve(file)).href + query;
+  if (statSync(file, { throwIfNoEntry: false })?.isFile()) return pathToFileURL(resolve(file)).href + query;
   const host = /^(?:localhost|[\w.-]+:\d+)(?:[:/?#]|$)/.test(value)
     || (/^[\w-]+(?:\.[\w-]+)+(?:[/?#]|$)/.test(value) && !/\.(?:html?|svg|xhtml)$/i.test(value));
   if (host) return `http://${value}`;

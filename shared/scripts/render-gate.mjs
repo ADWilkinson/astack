@@ -52,7 +52,12 @@ Exit 2 is never a pass. Set CHROME_PATH to choose the browser.
 
 const GENERIC = new Set(["serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-sans-serif", "ui-serif",
   "ui-monospace", "ui-rounded", "math", "emoji", "fangsong", "-apple-system", "blinkmacsystemfont", "inherit", "initial"]);
-const FACE_KEY = /^(?:font-?family|font|family|face|display|headings?|headline|titles?|body|text|base|ui|sans|serif|mono|code)$/i;
+// How a DESIGN.md that has no fontFamily entries names a face (`text: Inter`), and what those keys hold when it is not one.
+const FACE_KEY = /^(?:font|face|display|headings?|headline|titles?|body|text|base|ui|sans|serif|mono|code)$/i;
+const STYLE = /^(?:none|thin|light|regular|normal|medium|semibold|bold|black|tight|uppercase|sentence)$/i;
+const SIZE = /^-?[\d.]+[a-z%]*$/i;
+// Names a face without saying which: `{fonts.body}`, `*body`, `Inter and Georgia`.
+const UNCLEAR = /^(?:var\(|[{*&$])|\s(?:and|or|[&+/|])\s/;
 
 class Unchecked extends Error {}
 
@@ -97,30 +102,52 @@ function parse(argv) {
 }
 
 const norm = s => s.toLowerCase().replace(/["']/g, "").replace(/\b(variable|vf|var)\b/g, "").replace(/[\s_-]+/g, "");
-const lead = family => (family.split(",").map(f => f.trim().replace(/^["']|["']$/g, "")).find(Boolean) ?? "");
+const lead = family => (family.split(",").map(f => f.trim().replace(/^["']+|["']+$/g, "")).find(Boolean) ?? "");
+// "Futura 700" and "Futura (headings only)" name Futura.
+const plain = face => face.replace(/\s+(?:\(.*|[1-9]00\b.*)$/, "");
 const sameFamily = (a, b) => { const x = norm(a), y = norm(b); return !!x && x === y; };
 // PostScript names carry a style suffix ("Fraunces-SemiBold"); the family is its prefix.
 const samePostScript = (ps, family) => { const x = norm(ps.split("-")[0]), y = norm(family); return !!x && x === y; };
 
-// Brand tokens: the colours written in the token source, and the lead face of each typography entry.
+// The font stacks in a typography block: its fontFamily entries, or its plain ones (`text: Inter`) when it has none.
+// Plain entries hold other things too (`numerals: tabular`), so it takes a clear face to start the font check. Once there
+// is one they all count, because half a list would fail a sound page.
+function typographyStacks(block) {
+  const entries = block
+    .replace(/:[ \t]*\n((?:[ \t]*-[ \t]+[^:\n]+(?:\n|$))+)/g, (_, items) => `: ${items.trim().split(/\s*\n\s*/).map(item => item.replace(/^-\s+/, "")).join(", ")}\n`)
+    .replace(/\{([^{}\n]*:[^{}\n]*)\}/g, (_, map) => `\n  ${map.split(/,(?=\s*["']?[\w-]+["']?\s*:)/).map(pair => pair.trim()).join("\n  ")}`);
+  const all = [...entries.matchAll(/^[ \t]+["']?([\w-]+)["']?:[ \t]+(\S.*)$/gm)]
+    .map(([, key, value]) => [key, value.replace(/\s+#.*$/, "").replace(/^\[\s*|\s*\]$/g, "").trim()]);
+  const families = all.filter(([key]) => /^(?:font-?)?family$/i.test(key));
+  const isFace = ([key, stack]) => {
+    const face = plain(lead(stack)), generic = GENERIC.has(stack.split(",").at(-1).replace(/["']/g, "").trim().toLowerCase());
+    return /^\p{L}/u.test(face) && !GENERIC.has(face.toLowerCase()) && !STYLE.test(face) && !/\s\p{Ll}/u.test(face)
+      && (generic || ((FACE_KEY.test(key) || /^["']/.test(stack)) && /^\p{Lu}/u.test(face) && !/\d(?:px|rem|em|pt|%)/.test(stack)));
+  };
+  return (families.length ? families : all.some(isFace) ? all : []).map(([, stack]) => stack);
+}
+
+// Brand tokens: the colours written in the token source, and the lead face of each font stack.
 function readDesign(file) {
   if (!existsSync(file)) throw new Unchecked(`--design not found: ${file}`);
   const raw = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
   const fm = /^---\n([\s\S]*?)\n---/.exec(raw);
   const source = extname(file).toLowerCase() === ".md" ? (fm ? fm[1] : "") : raw;
   const colors = [...new Set([...source.matchAll(/#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b|\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\([^()]*\)/gi)].map(m => m[0].toLowerCase()))];
-  const fonts = new Set();
   const typo = /(?:^|\n)typography:\s*\n((?:[ \t]+.*\n?)*)/.exec(source);
-  if (typo) for (const m of typo[1].matchAll(/^[ \t]+[\w-]+:\s*["']([^"'\n]+)["']/gm)) { const f = lead(m[1]); if (f && !GENERIC.has(f.toLowerCase())) fonts.add(f); }
-  // Without quotes, or in a [list], `text: Inter` is a face but `numerals: tabular` and `scale: [12, 14]` are not. So the
-  // key has to name a face, or the value has to be a stack that ends in a generic family.
-  if (typo) for (const [, key, value] of typo[1].matchAll(/^[ \t]+([\w-]+):[ \t]+([^\s"'#].*)$/gm)) {
-    const stack = value.replace(/\s#.*$/, "").replace(/^\[|\]\s*$/g, "").trim(), f = lead(stack);
-    const last = stack.split(",").at(-1).replace(/["']/g, "").trim().toLowerCase();
-    if (f && !GENERIC.has(f.toLowerCase()) && (GENERIC.has(last) || (FACE_KEY.test(key) && /^\p{Lu}/u.test(f) && !/\d(?:px|rem|em|pt|%)/.test(stack)))) fonts.add(f);
+  const stacks = typo ? typographyStacks(typo[1]) : [];
+  for (const m of source.matchAll(/(?:font-family|--font[\w-]*)\s*:\s*([^;}\n]+)/gi)) stacks.push(m[1]);
+  for (const m of source.matchAll(/"(?:fontFamily|family|font)"\s*:\s*\[?\s*"([^"]+)"/g)) stacks.push(m[1]);
+  const fonts = new Set();
+  let unclear = false;
+  for (const stack of stacks) {
+    const variable = /^\s*["']?var\(\s*(--[\w-]+)/.exec(stack)?.[1];
+    const f = lead((variable && new RegExp(`${variable}\\s*:\\s*([^;}\\n]+)`).exec(source)?.[1]) || stack);
+    if (!f || GENERIC.has(f.toLowerCase()) || STYLE.test(f) || SIZE.test(f)) continue;
+    if (UNCLEAR.test(f)) unclear = true;
+    else fonts.add(f).add(plain(f));
   }
-  for (const m of source.matchAll(/(?:font-family|--font[\w-]*)\s*:\s*([^;}\n]+)/gi)) { const f = lead(m[1]); if (f && !GENERIC.has(f.toLowerCase()) && !f.startsWith("var(")) fonts.add(f); }
-  for (const m of source.matchAll(/"(?:fontFamily|family|font)"\s*:\s*\[?\s*"([^"]+)"/g)) { const f = lead(m[1]); if (f && !GENERIC.has(f.toLowerCase())) fonts.add(f); }
+  if (unclear) fonts.clear();
   if (!colors.length && !fonts.size) throw new Unchecked(`--design has no colour or font tokens: ${file}`);
   return { colors, fonts: [...fonts] };
 }
@@ -309,8 +336,10 @@ async function renderOne(browser, o, design, size) {
 
     for (const e of [...new Set(issues.console)].slice(0, 5)) add("page", `console: ${e}`);
     for (const e of [...new Set(issues.requests)].slice(0, 5)) add("page", `request failed: ${e}`);
-    const note = page.width > size.width ? `laid out ${page.width}px wide as a phone does without a viewport tag; add the tag, or pass --canvas for a card, slide or frame`
-      : page.canvas ? null : `${page.height}px tall, so checked as a page that scrolls; for a card, slide or frame pass --canvas`;
+    const notes = [page.width > size.width ? `laid out ${page.width}px wide as a phone does without a viewport tag; add the tag, or pass --canvas for a card, slide or frame`
+      : page.canvas ? null : `${page.height}px tall, so checked as a page that scrolls; for a card, slide or frame pass --canvas`,
+      design && !design.fonts.length ? `fonts not compared with ${o.design}: no face, or one that points somewhere else` : null];
+    const note = notes.filter(Boolean).join("; ") || null;
     return { size: `${size.width}x${size.height}`, file, canvas: page.canvas, painted: [...painted], findings, note };
   } finally { cdp.close(); }
 }

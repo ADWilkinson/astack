@@ -81,11 +81,15 @@ const INSPECT = (selector, minPx) => `(() => {
     (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).slice(0, 2).join(".") : "");
   // Not shown covers an ancestor that print hides or fades out. A display: contents element has no box but its text prints.
   const shown = (el, s) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || s.display === "contents";
-  // A 1px box that hides its overflow holds words for a screen reader. Print never shows them, so none of them is cut.
-  const spoken = el => { for (let up = el; up; up = up.parentElement) {
-    const b = up.getBoundingClientRect();
-    if (b.width <= 1 && b.height <= 1 && getComputedStyle(up).overflowX !== "visible") return true;
-  } return false; };
+  // The boxes that cut off what runs past them, from the element outwards. An absolute child is not held by a static box,
+  // and display: contents has no box.
+  const hiding = el => { const boxes = []; let free = false; for (let up = el; up; up = up.parentElement) {
+    const s = getComputedStyle(up), holds = s.position !== "static" || s.transform !== "none";
+    if ((s.overflowX !== "visible" || s.overflowY !== "visible") && s.display !== "contents" && (holds || !free)) boxes.push(up);
+    if (holds) free = /absolute|fixed/.test(s.position);
+  } return boxes; };
+  // A 1px one holds words for a screen reader. Print never shows them, so none of them is cut.
+  const spoken = el => hiding(el).some(up => { const b = up.getBoundingClientRect(); return b.width <= 1 && b.height <= 1; });
   const past = (r, box) => r.width > 0 && r.height > 0 && (r.bottom > box.bottom + 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.left < box.left - 1);
   // How much larger or smaller the element paints than its CSS size says. Read from the transforms, because the
   // width of a rotated label is its height.
@@ -123,9 +127,8 @@ const INSPECT = (selector, minPx) => `(() => {
       });
       if (![...flagged].some(f => f.contains(el)) && rects.some(r => past(r, box))) spill.push(label(el) + ' "' + words + '"');
       // Text cut by a box between it and the sheet that hides its overflow.
-      for (let up = el instanceof SVGElement ? null : el; up && up !== sheet; up = up.parentElement) {
-        const us = getComputedStyle(up);
-        if (us.overflowX === "visible" && us.overflowY === "visible") continue;
+      for (const up of el instanceof SVGElement ? [] : hiding(el)) {
+        if (up.contains(sheet)) break;
         const ub = up.getBoundingClientRect();
         if (rects.some(r => past(r, ub))) {
           clip.push(label(el) + ' "' + words + '" is cut by ' + label(up)); break; }

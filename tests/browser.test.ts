@@ -220,18 +220,25 @@ describe.skipIf(!chrome)("in a browser", () => {
     expect(off.findings).toEqual([`copy: missing or changed: "Rates you can keep"`, "colour: rgb(255, 0, 0) is not a token: fill on text"]);
   }, 60000);
 
-  test.concurrent("render-gate reads the faces of a DESIGN.md however it is written, and nothing else as a face", async () => {
+  test.concurrent("render-gate reads the faces of a DESIGN.md in its usual forms, and nothing else as a face", async () => {
     const design = (name: string, ...typography: string[]) => file(name, ["---", "colors:", '  bg: "#ffffff"', '  ink: "#111111"', "typography:", ...typography.map(line => `  ${line}`), "---", ""].join(name.startsWith("crlf") ? "\r\n" : "\n"));
     const designs = {
       "crlf.md": design("crlf.md", "text: Inter, sans-serif"),
       "nested.md": design("nested.md", "body:", "  fontFamily: Inter   # not on this machine", "  fontWeight: 400"),
       "tokens.json": file("tokens.json", JSON.stringify({ colors: ["#ffffff", "#111111"], fontFamily: ["Inter", "sans-serif"] }, null, 2)),
       "listed.md": design("listed.md", `text: ${face}`, "mono: [Menlo, monospace]", "numerals: tabular", "scale: [12, 14, 16]"),
+      "nested-quotes.md": design("nested-quotes.md", "body:", `  fontFamily: "'Inter', sans-serif"`),
+      // Every one of these names the page's face somewhere, or a face the script cannot follow.
+      "weights.md": design("weights.md", "display: Futura 700", `text: ${face} 400`),
+      "names.md": design("names.md", "body:", `  name: ${face}`, "  fallback: Georgia, serif"),
+      "yaml-list.md": design("yaml-list.md", "display: Futura", "body:", `  - ${face}`, "  - sans-serif"),
+      "sizes.md": design("sizes.md", "display: Futura", `text: ${face}, 16px/1.6`),
+      "elsewhere.md": design("elsewhere.md", "display: Futura", "text: var(--font-body), sans-serif"),
       "faceless.md": design("faceless.md", "numerals: tabular   # money and dates", "case: Sentence case", "scale: [12, 14, 16]"),
     };
     const found = await Promise.all(Object.entries(designs).map(async ([name, path]) => [name, (await gate(`${name}.html`, card("", "<p>Rates</p>"), "--name", name, "--design", path)).findings]));
     const other = (name: keyof typeof designs) => [`fonts: "${face}" is not a face in ${designs[name]}: p "Rates"`];
-    expect(Object.fromEntries(found)).toEqual({ "crlf.md": other("crlf.md"), "nested.md": other("nested.md"), "tokens.json": other("tokens.json"), "listed.md": [], "faceless.md": [] });
+    expect(Object.fromEntries(found)).toEqual({ "crlf.md": other("crlf.md"), "nested.md": other("nested.md"), "tokens.json": other("tokens.json"), "nested-quotes.md": other("nested-quotes.md"), "listed.md": [], "weights.md": [], "names.md": [], "yaml-list.md": [], "sizes.md": [], "elsewhere.md": [], "faceless.md": [] });
   }, 60000);
 
   test.concurrent("iso leaves no label cut off, in the face the page gives it", async () => {
@@ -253,15 +260,18 @@ describe.skipIf(!chrome)("in a browser", () => {
       .card{position:relative;overflow:hidden;width:300px;padding:20px}.card h2{line-height:1;overflow:hidden}.blob{position:absolute;right:-40px;bottom:-40px;width:90px;height:90px;border-radius:50%;background:#eee}
       .cut{width:80px;overflow:hidden;white-space:nowrap}.half{transform:scale(.5)}.shut{height:0;overflow:hidden}
       .spoken{position:absolute;right:0;width:1px;height:1px;overflow:hidden;white-space:nowrap;clip-path:inset(50%)}</style><div class="page">${body}</div>`;
-    const [ok, bad] = await Promise.all([
+    const [ok, bad, wrapped] = await Promise.all([
       run("web-graphics", "pdf.mjs", file("report.html", sheet(`<span class="turned">Axis label</span><div class="screen"><p>Only on screen</p></div>
         <div class="card"><h2>Renewals</h2><p>Forty two customers renewed.</p><i class="blob"></i></div>
         <span class="spoken">Read out by a <b>screen reader</b> and never printed</span>`)), "--wait", "0", "--json"),
       run("web-graphics", "pdf.mjs", file("other.html", sheet(`<div class="cut"><p>A line that its box cuts</p></div><p class="half">Half size</p><div class="shut">Folded away</div>`)), "--pages", "other-pages", "--wait", "0", "--json"),
+      // Neither box hides what is in it, so neither makes the text inside words for a screen reader.
+      run("web-graphics", "pdf.mjs", file("wrapped.html", `<main style="display:contents;overflow:hidden">${sheet(`<div class="cut"><p>A line that its box cuts</p></div><div style="width:0;height:0;overflow:hidden"><p class="half" style="position:absolute;top:200px;left:40px">Half size</p></div>`)}</main>`), "--pages", "wrapped-pages", "--wait", "0", "--json"),
     ]);
     expect(parsed(ok).findings).toEqual([]);
     expect(readdirSync(dir).sort()).toEqual(["report-01.png", "report-2.png", "report-chart-2.png", "report-summary-01.png"]);
     expect(parsed(bad).findings.map((f: any) => f.message)).toEqual([`page 1: p "A line that its box cuts" is cut by div.cut`, `page 1: div.shut "Folded away" is cut by div.shut`, `page 1: p.half "Half size" renders at 6.0pt, under 7pt`]);
+    expect(parsed(wrapped).findings.map((f: any) => f.message)).toEqual([`page 1: p "A line that its box cuts" is cut by div.cut`, `page 1: p.half "Half size" renders at 6.0pt, under 7pt`]);
   }, 60000);
 
   test.concurrent("fi draws from a folder with # and % in its name, and serves nothing outside it", async () => {

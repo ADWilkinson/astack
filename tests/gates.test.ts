@@ -239,9 +239,10 @@ const slop = script("deslop", "slop-scan.mjs");
 const fixture = (name: string, body: string) => { const file = resolve(temp, name); mkdirSync(resolve(file, ".."), { recursive: true }); writeFileSync(file, body); return file; };
 const lines = (text: string) => JSON.parse(text).files.flatMap((f: any) => f.hits.map((h: any) => `${h.rule}:${h.line}`));
 
-test("slop-scan finishes quickly on a file with one enormous token", async () => {
+test("slop-scan finishes quickly on one enormous token or line", async () => {
+  fixture("line.py", `${"except ".repeat(70_000)}\n`);
   fixture("token.md", `Logo: data:image/png;base64,${"iVBORw0KGgo".repeat(36_000)}\n\nIdea -> build -> ship.\n`);
-  const started = Date.now(), r = await node([slop, "token.md", "--json"]);
+  const started = Date.now(), r = await node([slop, "token.md", "line.py", "--json"]);
   expect(lines(r.out)).toEqual(["arrow-chain:3"]);
   expect(Date.now() - started).toBeLessThan(20_000);
 }, 30_000);
@@ -280,10 +281,10 @@ test("slop-scan reports the line the phrase is on, and leaves a copyright line a
 
 test("slop-scan flags every form of an except that only passes, and skips dot folders and installed packages", async () => {
   fixture("swallow/a.py", ["except Exception as e:\n    pass", "except (KeyError, ValueError):\n    pass", "except json.JSONDecodeError:\n    pass", "except KeyError:\n    pass", "except:\n    pass",
-    "except Exception as e:\n    log(e)", "except KeyError:\n    passed = True"].map(handler => `try:\n    load()\n${handler}\n`).join(""));
+    "except KeyError: pass", "except Exception as e:\n    log(e)", "except KeyError:\n    passed = True", "except KeyError:\n    # nothing to do except the first two:\n    pass_on()"].map(handler => `try:\n    load()\n${handler}\n`).join(""));
   for (const dir of [".next", ".git", ".turbo", "node_modules"]) fixture(`swallow/${dir}/a.py`, "try:\n    load()\nexcept:\n    pass\n");
   const r = await node([slop, "swallow", "--json"]);
-  expect(lines(r.out)).toEqual([3, 7, 11, 15, 19].map(line => `swallowed-error:${line}`));
+  expect(lines(r.out)).toEqual([3, 7, 11, 15, 19, 23].map(line => `swallowed-error:${line}`));
   expect(JSON.parse(r.out).scannedFiles).toBe(1);
 });
 
@@ -364,13 +365,13 @@ test("iso makes room for a long label, and leaves a drawing whose labels fit at 
 });
 
 test("a local file with a query or a fragment opens as that file, and a host is still a host", async () => {
-  fixture("card.html", "<h1>Card</h1>"); fixture("odd#name.html", "<h1>Odd</h1>");
+  fixture("card.html", "<h1>Card</h1>"); fixture("odd#name.html", "<h1>Odd</h1>"); fixture("example.org/index.html", "<h1>A folder named like a site</h1>");
   const open = async (value: string) => {
     const r = await node(["--input-type=module", "-e", `import { pageUrl } from ${JSON.stringify(pathToFileURL(script("dogfood", "chrome.mjs")).href)}; console.log(pageUrl(process.argv[1]));`, value]);
     return (r.out || r.err).trim().replace(pathToFileURL(realpathSync(temp)).href, "TEMP");
   };
   const cases = { "card.html": "TEMP/card.html", "card.html?theme=dark": "TEMP/card.html?theme=dark", "card.html#dark": "TEMP/card.html#dark", "./card.html?a=1#b": "TEMP/card.html?a=1#b", "odd#name.html": "TEMP/odd%23name.html",
-    "example.com?theme=dark": "http://example.com?theme=dark", "example.com/card.html?theme=dark": "http://example.com/card.html?theme=dark", "localhost:3000/#dark": "http://localhost:3000/#dark" };
+    "example.com?theme=dark": "http://example.com?theme=dark", "example.org#pricing": "http://example.org#pricing", "example.com/card.html?theme=dark": "http://example.com/card.html?theme=dark", "localhost:3000/#dark": "http://localhost:3000/#dark" };
   expect(Object.fromEntries(await Promise.all(Object.keys(cases).map(async value => [value, await open(value)])))).toEqual(cases);
 });
 
