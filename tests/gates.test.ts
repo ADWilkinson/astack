@@ -213,7 +213,7 @@ test("pr-state --watch does not report old comments as new when GraphQL comes ba
 test("pr-state reads a repository name with a dot, and explains a missing gh and a bad --repo", async () => {
   const repo = resolve(temp, "checkout");
   mkdirSync(repo);
-  for (const args of [["init", "-q"], ["remote", "add", "origin", "https://github.com/acme/next.js.git"]]) Bun.spawnSync(["git", ...args], { cwd: repo });
+  for (const args of [["init", "-q"], ["remote", "add", "origin", "https://github.com/acme/next.js.git"]]) Bun.spawnSync(["git", ...args], { cwd: repo, env: process.env });
   const rest = parsed(await pr({ checks: [failed, passed] }, ["7", "--json"], { PR_STATE_FORCE_REST: "1" }, repo));
   expect(rest).toMatchObject({ owner: "acme", name: "next.js", checks: { total: 1, failed: [] } });
   const missing = await pr({}, ["7"], { PATH: resolve(process.execPath, "..") + ":" + resolve(Bun.which("node")!, "..") });
@@ -288,6 +288,18 @@ test("slop-scan flags every form of an except that only passes, and skips dot fo
   expect(JSON.parse(r.out).scannedFiles).toBe(1);
 });
 
+test("slop-scan piped into a command that stops reading prints no crash and keeps its exit code", () => {
+  const page = fixture("piped.md", "Unlock seamless growth.\n");
+  for (const [args, code] of [["", 0], ["--json", 0], ["--fail-on high", 0], ["--fail-on medium", 2]] as const) {
+    const r = Bun.spawnSync(["bash", "-c", `node "${script("deslop", "slop-scan.mjs")}" "${page}" ${args} | true; exit \${PIPESTATUS[0]}`], { env: process.env });
+    expect([args, r.exitCode, r.stderr.toString()]).toEqual([args, code, ""]);
+  }
+  // A reader that does not stop gets everything, past what a pipe holds at once.
+  const long = fixture("long.md", "Unlock seamless growth.\n\n".repeat(3000));
+  const all = Bun.spawnSync(["bash", "-c", `node "${script("deslop", "slop-scan.mjs")}" "${long}" --json --fail-on medium | (sleep 0.3; cat); exit \${PIPESTATUS[0]}`], { env: process.env });
+  expect([all.exitCode, JSON.parse(all.stdout.toString()).scannedFiles]).toEqual([2, 1]);
+});
+
 test("slop-scan counts a linked file once and survives links that loop", async () => {
   fixture("links/real/a.md", "Delve into it.\n");
   symlinkSync("real", resolve(temp, "links/copy")); symlinkSync("..", resolve(temp, "links/real/up")); symlinkSync("links/real/a.md", resolve(temp, "alias.md"));
@@ -296,19 +308,22 @@ test("slop-scan counts a linked file once and survives links that loop", async (
   expect(JSON.parse(r.out)).toMatchObject({ scannedFiles: 1, counts: { medium: 1 } });
 });
 
-test("fix-history sees a test outside --path and a name git would quote, and skips documentation fixes", async () => {
+test("fix-history sees a test outside --path and a name git would quote, and skips documentation fixes and routine updates", async () => {
   const repo = resolve(temp, "fixes");
   mkdirSync(repo);
-  const git = (...args: string[]) => { const r = Bun.spawnSync(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", ...args], { cwd: repo }); if (r.exitCode) throw new Error(r.stderr.toString()); };
+  const git = (...args: string[]) => { const r = Bun.spawnSync(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", ...args], { cwd: repo, env: process.env }); if (r.exitCode) throw new Error(r.stderr.toString()); };
   git("init", "-q");
   const commit = (subject: string, ...files: string[]) => { for (const file of files) fixture(`fixes/${file}`, subject); git("add", "-A"); git("commit", "-q", "-m", subject); };
   commit("fix: round the total", "src/total.ts", "tests/total.test.ts");
   commit("fix: close the caf\u00e9 early", "src/hours.ts", "tests/caf\u00e9.test.ts");
   commit("docs: fix broken sidebar links", "src/sidebar.ts");
   commit("docs(site): fix a crash note", "src/notes.ts");
+  commit("fix(deps): update dependency left-pad to v2", "src/pad.ts");
+  commit("fix(deps): bump the parser to stop a crash", "src/parse.ts", "tests/parse.test.ts");
+  commit("fix(deps): pin the reader, 3.1 drops rows", "src/read.ts", "tests/read.test.ts");
   for (const args of [[], ["--path", "src"]]) {
     const r = parsed(await node([script("harden", "fix-history.mjs"), ...args, "--json"], {}, repo));
-    expect(r).toMatchObject({ fixes: 2, fixesWithTests: 2, candidates: [] });
+    expect(r).toMatchObject({ fixes: 4, fixesWithTests: 4, candidates: [] });
   }
   // The words that mark a chore also turn up in what a real fix was about.
   const real = ["Stop crash when the route prefix is empty", "Crash on unknown date format", "Orders: fixed a lost suffix", "Regression in changelog parser"];

@@ -1,4 +1,5 @@
 // What the script tests share: where a skill's script lives, how to run it, and which browser is here.
+import "./clean-env";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
