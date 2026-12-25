@@ -18,7 +18,9 @@ Options:
   --height N           Viewport height (default: 900; 844 for widths < 768)
   --themes light,dark  Colour schemes to emulate (default: light,dark)
   --motion reduce      Emulate prefers-reduced-motion: reduce|no-preference (default: reduce)
-  --full               Capture the full scrollable page, not just the viewport
+  --full               Capture the full scrollable page, not just the viewport.
+                       A page taller than one picture can hold comes in several,
+                       the second one named with -2 and so on.
   --wait MS            Extra settle time after load (default: 600)
   --frames N           Capture N viewport frames for a filmstrip (forces motion
                        no-preference). Starts at the load event, or immediately
@@ -143,6 +145,12 @@ async function capture(cdp, o, width, theme) {
   const filmFromLoad = o.frames && !o.click;
   if (!filmFromLoad) {
     if (!late) await cdp.fontsReady();
+    // Pictures marked loading="lazy" wait for someone to scroll to them, and nobody will.
+    if (o.full) await cdp.evaluate(`(async () => {
+      for (const img of document.images) img.loading = "eager";
+      const loaded = [...document.images].filter(img => !img.complete).map(img => new Promise(r => { img.addEventListener("load", r); img.addEventListener("error", r); }));
+      await Promise.race([Promise.all(loaded), new Promise(r => setTimeout(r, 3000))]);
+    })()`).catch(() => {}); // The page went somewhere else meanwhile. Capture where it went.
     await sleep(o.wait);
   }
   let t0 = Date.now();
@@ -290,8 +298,14 @@ async function capture(cdp, o, width, theme) {
       selectableControls, regions };
   })()`);
   if (!o.frames) {
-    const file = join(o.out, `${base}.png`);
-    writeFileSync(file, await cdp.screenshot({ format: "png", captureBeyondViewport: o.full })); files.push(file);
+    // Chrome draws the top of the page again past the tallest picture it can hold: 16,384 pixels on a graphics card,
+    // 8,192 in some software rendering. So a taller page takes several pictures.
+    const tall = Math.floor(8192 / o.scale), parts = o.full ? Math.ceil(l.height / tall) : 1;
+    for (let part = 0; part < parts; part++) {
+      const file = join(o.out, `${base}${part ? `-${part + 1}` : ""}.png`), y = part * tall;
+      const clip = parts > 1 ? { clip: { x: 0, y, width: l.scrollWidth, height: Math.min(tall, l.height - y), scale: 1 } } : {};
+      writeFileSync(file, await cdp.screenshot({ format: "png", captureBeyondViewport: o.full, ...clip })); files.push(file);
+    }
   }
   return { width, height, theme, motion: o.motion, files, ...(o.frames ? { frameTimesMs: frameTimes } : {}), title: l.title,
     scrollHeight: l.height, regions: l.regions,
