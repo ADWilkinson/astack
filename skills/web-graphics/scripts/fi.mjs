@@ -54,6 +54,7 @@ const mod = resolve(file);
 const kit = join(dirname(mod), "fun.ts");
 if (!existsSync(mod)) die(`no ${mod}`);
 if (!existsSync(kit)) die(`no fun.ts next to ${mod}, copy the kit there`);
+if (cmd === "frame" && !(names[0] && names[1]?.trim() && Number.isFinite(Number(names[1])))) die("frame needs <name> <frame>, and the frame is a number");
 if ((cmd === "sheet" || cmd === "export") && spawnSync("ffmpeg", ["-version"]).status !== 0) die("ffmpeg is needed for sheet and export");
 // A palette by name, or its six slots as JSON, in a file or in place.
 let palette = flags.palette;
@@ -206,7 +207,6 @@ try {
     console.log(`${out}  ${pick.map(i => i.name).join(", ")}  ${fps}fps x ${cells}`);
   } else if (cmd === "frame") {
     const [name, f] = names;
-    if (!name || f === undefined) die("frame needs <name> <frame>");
     named(name);
     const out = resolve(flags.out ?? `${name}-${f}.png`);
     writeFileSync(out, png(await shot(name, Number(f), Number(flags.px ?? 800), flags.bg ?? "#ffffff")));

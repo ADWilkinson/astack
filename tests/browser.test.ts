@@ -59,6 +59,10 @@ test("fi prints help, and refuses options and palettes it does not know", async 
     expect(r.err).toStartWith(`fi: ${message}`);
     expect(r.err).not.toContain("    at ");
   }
+  for (const frame of ["peak", "", undefined]) {
+    const r = await run("web-graphics", "fi.mjs", "frame", icons, "coins", ...(frame === undefined ? [] : [frame]));
+    expect({ frame, code: r.code, err: r.err }).toEqual({ frame, code: 1, err: "fi: frame needs <name> <frame>, and the frame is a number\n" });
+  }
 });
 
 describe.skipIf(!chrome)("in a browser", () => {

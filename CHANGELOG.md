@@ -4,6 +4,15 @@
 
 - `web-design` names one more tell: a coloured tab or notch sticking out of a card's top edge. From birep's [LLM UI Smells](https://gist.github.com/birep/bb865b2799d3f86d55fde62d7911afbb).
 
+Faults in the bundled scripts:
+
+- `modern-web` works on Windows, where every command used to fail with "Could not run pinned Modern Web Guidance through npm".
+- `fix-history` counts a fix whose subject also says prefix, suffix or format, such as "Crash on unknown date format". It used to drop them.
+- `slop-scan` flags `except Exception as e:`, `except (KeyError, ValueError):` and `except json.JSONDecodeError:` when the next line is only `pass`. A `--fail-on medium` gate can fail on code it used to pass.
+- `iso` makes the drawing larger when a label would run past its edge. A drawing whose labels fit keeps its size.
+- `shoot`, `render-gate`, `taste`, `film` and `pdf` open a local `card.html?theme=dark` or `card.html#dark`. They used to look for a website called `card.html`.
+- `fi frame` refuses a frame that is not a number. It used to draw frame 0.
+
 ## 0.17.0
 
 The scripts that drive a browser now share one helper, `chrome.mjs`, and an audit of all of them turned up checks that passed broken work, failed sound work or never ended.

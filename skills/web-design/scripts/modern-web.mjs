@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { lstatSync, readdirSync, realpathSync } from 'node:fs';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const usage = `Usage: node modern-web.mjs <command>
 
@@ -63,12 +63,22 @@ if (command === 'search') {
   args[0] = target;
 } else invalid('Supported commands: search, retrieve, list, legacy-scan.');
 
-const result = spawnSync(process.platform === 'win32' ? 'npx.cmd' : 'npx', [
-  '--yes', '--ignore-scripts', '--package=modern-web-guidance@1.0.3', '--',
-  'modern-web-guidance', command, ...args,
-], { stdio: 'inherit', env: { ...process.env, DISABLE_TELEMETRY: '1', ENABLE_FILE_LOGGING: 'false' }, shell: false });
-if (result.error) {
+function noNpm() {
   console.error('Could not run pinned Modern Web Guidance through npm. Check local Node/npm availability.');
   process.exit(1);
 }
+// On Windows npx is a .cmd file, which Node starts only through a shell, and a shell would read the query as code.
+// Run the script that file wraps instead. It is beside node.exe, or in npm's own folder on the PATH.
+let npx = ['npx'];
+if (process.platform === 'win32') {
+  const folders = [dirname(process.execPath), ...(process.env.PATH ?? '').split(delimiter)].filter(isAbsolute);
+  const cli = folders.map(folder => join(folder, 'node_modules', 'npm', 'bin', 'npx-cli.js')).find(path => existsSync(path));
+  if (!cli) noNpm();
+  npx = [process.execPath, cli];
+}
+const result = spawnSync(npx[0], [...npx.slice(1),
+  '--yes', '--ignore-scripts', '--package=modern-web-guidance@1.0.3', '--',
+  'modern-web-guidance', command, ...args,
+], { stdio: 'inherit', env: { ...process.env, DISABLE_TELEMETRY: '1', ENABLE_FILE_LOGGING: 'false' }, shell: false });
+if (result.error) noNpm();
 process.exit(result.status ?? 1);
