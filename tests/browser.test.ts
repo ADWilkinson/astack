@@ -14,6 +14,8 @@ const phone = `<meta name="viewport" content="width=device-width, initial-scale=
 // A face each platform has, so a healthy page never falls back.
 const face = process.platform === "linux" ? "Liberation Sans" : "Arial";
 
+const drawing = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect id="base" width="266" height="40"/></svg>`;
+
 let server: ReturnType<typeof Bun.serve>, base = "";
 const stalled = new Set<string>();
 beforeAll(() => {
@@ -22,6 +24,8 @@ beforeAll(() => {
     const { pathname, search } = new URL(req.url);
     switch (pathname) {
       case "/": return html("<h1>Fine</h1>");
+      case "/drawing": return new Response(drawing, { headers: { "content-type": "image/svg+xml" } });
+      case "/page.svg": return new Response("<!doctype html><h1>A page about a drawing</h1>", { headers: { "content-type": "text/html" } });
       case "/alert": return html(`<script>alert("Read me first")</script><h1>After the alert</h1>`);
       case "/frame": return html(`<h1>Sound page</h1><iframe src="/gone"></iframe>`);
       case "/slow": return html(`<h1>Still loading</h1><img src="/stall${search}">`);
@@ -85,6 +89,13 @@ describe.skipIf(!chrome)("in a browser", () => {
     expect(parsed(click).captures[0].loadError).toBe("--click matched nothing: #menu");
     expect(plain.code).toBe(0);
     expect(parsed(plain).captures[0]).toMatchObject({ phoneLayoutWidth: 980, smallTapTargets: ["x 30x30"], selectableControls: ["x"] });
+  }, 60000);
+
+  test.concurrent("shoot shows a drawing at its own size on a phone, however it is served", async () => {
+    const at = async (target: string, out: string) => parsed(await run("dogfood", "shoot.mjs", target, "--widths", "360", "--height", "260",
+      "--themes", "light", "--wait", "0", "--out", out, "--json")).captures[0].phoneLayoutWidth;
+    expect(await Promise.all([at(file("drawing.svg", drawing), "svg-file"), at(`${base}/drawing`, "svg-served"), at(`${base}/page.svg`, "svg-page")]))
+      .toEqual([null, null, 980]);
   }, 60000);
 
   test.concurrent("shoot --shift compares every marked region, not the first 80", async () => {
