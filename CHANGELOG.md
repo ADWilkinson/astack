@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1
+
+`web-design` corrects its rule for dismissing a sheet, card or toast with a flick. The old formula ignored direction and averaged the whole drag, so a flick back to cancel could dismiss, and a slow drag that ended in a flick could be ignored. The rule now takes the speed and direction of the last move, counts a finger that stopped before lifting as still, and returns to rest when the browser cancels the gesture. From Emil Kowalski's fixes for [drag speed](https://github.com/emilkowalski/skills/commit/4c6dc52d859877d0e5db3897205ba70f4521483f), [the last move](https://github.com/emilkowalski/skills/commit/eb6314c1d9843e030db9bf23ce69b6185baaa3e4) and [cancelled gestures](https://github.com/emilkowalski/skills/commit/2438e23603a7dd34d4e5740f905abcbe23145fd4). The 0.11px/ms cutoff for a flick out is unchanged and matches the last-move commit. The drag-speed commit supplies the 0.2px/ms for a flick back; its own Motion sheet example asks for 0.5px/ms to dismiss, which the rule does not adopt. In 18 synthetic swipes, three handlers written from the old text each got 14 right, dismissing on every flick back, and three from the new text got all 18: a small sample, on one model.
+
 ## 0.18.0
 
 Global installs follow `CLAUDE_CONFIG_DIR`, a full install stays full, and more than a dozen faults are fixed in the bundled scripts.

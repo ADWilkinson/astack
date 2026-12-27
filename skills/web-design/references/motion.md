@@ -137,7 +137,10 @@ A gesture has two phases, and mixing them is the usual reason one feels wrong. W
 **Release (pointer up)**
 
 - Finish with a spring seeded with the release velocity, or a CSS transition where the component is CSS-only. Never a keyframe: keyframes restart from zero and cannot be caught mid-flight.
-- Dismiss on distance or velocity. Past roughly half the travel dismisses, and so does a flick: `Math.abs(distance) / elapsedMs > 0.11`. A distance-only threshold ignores flicks.
+- Dismiss on distance or velocity. Past roughly half the travel dismisses, and so does a flick towards the exit, faster than about 0.11px/ms. A distance-only threshold ignores flicks.
+- Keep the sign of the velocity. A flick back towards rest (about 0.2px/ms) cancels, even past the distance threshold; `Math.abs` would dismiss it.
+- Take the velocity from the last move, not the whole drag, whose average hides a change of direction. Motion's `info.velocity` averages too, over 100ms. If the last move came more than about 50ms before the release, the finger had stopped, so the velocity is zero.
+- On `pointercancel`, return to rest however far the element has moved: the browser sends it when it takes over a touch drag to scroll the page. Motion reports it through `onDragEnd`, so check `event.type` there first.
 - Bounce belongs to a release, because the drag applied force. The same element closed by a button gets none.
 - A gesture that misses the threshold returns quickly.
 
