@@ -291,7 +291,7 @@ test("malformed catalogues fail before any installation side effects", () => {
 });
 test("malformed package metadata fails before any installation side effects", () => {
   const f = fixture();
-  for (const metadata of [null, [], {}, { name: "astack-skills", version: null }]) {
+  for (const metadata of [null, [], {}, { name: "astack-skills", version: null }, { name: "astack-skills", version: "broken" }]) {
     writeFileSync(resolve(f.pkg, "package.json"), JSON.stringify(metadata));
     const result = runCLI(["install", "--agent", "all", "--force"], f.runtime);
     expect(result.code).toBe(1);
@@ -604,6 +604,19 @@ test("a selected install from an older package cannot make update downgrade anot
   expect(receipt().version).toBe("0.2.1");
   expect(receipt().versions).toBeUndefined();
 });
+test("a partial install cannot carry a malformed legacy version into a new receipt", () => {
+  const f = fixture();
+  const parent = resolve(f.project, ".claude/skills");
+  expect(runCLI(["install", "--agent", "claude", "--skill", "ship"], f.runtime).code).toBe(0);
+  const path = resolve(parent, ".astack-receipt.json");
+  const damaged = JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), version: "broken" });
+  writeFileSync(path, damaged);
+  const result = runCLI(["install", "--agent", "claude", "--skill", "astack"], f.runtime);
+  expect(result.code).toBe(1);
+  expect(result.stderr).toContain("Invalid astack receipt");
+  expect(existsSync(resolve(parent, "astack"))).toBe(false);
+  expect(readFileSync(path, "utf8")).toBe(damaged);
+});
 test("a malformed version map stops an update before any writes", () => {
   const f = fixture();
   const parent = resolve(f.project, ".claude/skills");
@@ -612,7 +625,7 @@ test("a malformed version map stops an update before any writes", () => {
   const receipt = JSON.parse(readFileSync(path, "utf8"));
   const installed = readFileSync(resolve(parent, "ship/SKILL.md"), "utf8");
   newRelease(f);
-  for (const versions of [null, [], {}, { astack: "0.2.0" }, { ship: "broken" }]) {
+  for (const versions of [null, [], {}, { astack: "0.2.0" }, { ship: "broken" }, { ship: "0.1.0" }, { ship: "0.3.0" }]) {
     writeFileSync(path, JSON.stringify({ ...receipt, versions }));
     const result = runCLI(["update", "--agent", "claude"], f.runtime);
     expect(result.code).toBe(1);

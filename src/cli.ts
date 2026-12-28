@@ -293,9 +293,12 @@ function receiptContents(base: string, path: string): string | undefined {
   try { return readFileSync(fd, "utf8"); }
   finally { closeSync(fd); }
 }
-// Releases are plain x.y.z. Anything else is not called newer.
+const releaseVersion = /^(\d+)\.(\d+)\.(\d+)$/;
+function validVersion(value: unknown): value is string {
+  return typeof value === "string" && releaseVersion.test(value);
+}
 function newerThan(version: string, other: string): boolean {
-  const [a, b] = [version, other].map(value => /^(\d+)\.(\d+)\.(\d+)$/.exec(value)?.slice(1).map(Number));
+  const [a, b] = [version, other].map(value => releaseVersion.exec(value)?.slice(1).map(Number));
   const at = a && b ? a.findIndex((part, index) => part !== b[index]) : -1;
   return at >= 0 && a![at]! > b![at]!;
 }
@@ -303,12 +306,14 @@ function newerThan(version: string, other: string): boolean {
 function receiptVersions(receipt: Receipt): Record<string, string> {
   return receipt.versions ?? Object.fromEntries(Object.keys(receipt.skills).map(name => [name, receipt.version]));
 }
-function validVersions({ skills, versions }: Receipt): boolean {
+function validVersions({ skills, version, versions }: Receipt): boolean {
+  if (!validVersion(version)) return false;
   if (versions === undefined) return true;
   return !!versions && typeof versions === "object" && !Array.isArray(versions) &&
     Object.keys(versions).length === Object.keys(skills).length &&
-    Object.entries(versions).every(([name, version]) =>
-      Object.hasOwn(skills, name) && typeof version === "string" && /^\d+\.\d+\.\d+$/.test(version));
+    Object.values(versions).includes(version) &&
+    Object.entries(versions).every(([name, value]) =>
+      Object.hasOwn(skills, name) && validVersion(value) && !newerThan(value, version));
 }
 function readInstallation(destination: Destination, release: Release, allowLinked: boolean): Installation {
   const { base, folder } = destination;
@@ -323,7 +328,7 @@ function readInstallation(destination: Destination, release: Release, allowLinke
   let receipt: Receipt;
   try {
     receipt = JSON.parse(contents);
-    if (receipt?.package !== release.package || typeof receipt.version !== "string" || !receipt.version ||
+    if (receipt?.package !== release.package ||
         typeof receipt.time !== "string" || !Number.isFinite(Date.parse(receipt.time)) ||
         (receipt.selection !== "all" && (!Array.isArray(receipt.selection) ||
           !receipt.selection.every(name => typeof name === "string" && name.length <= 64 && skillName.test(name)))) ||
@@ -600,8 +605,8 @@ export function runCLI(args: string[], runtime: Runtime = {}): Result {
     const root = packageRoot(runtime.packageRoot);
     const pkg = jsonFile(resolve(root, "package.json"));
     if (!pkg || typeof pkg !== "object" || Array.isArray(pkg) ||
-        typeof pkg.name !== "string" || !pkg.name || typeof pkg.version !== "string" || !pkg.version)
-      throw new CliError("Invalid package metadata: name and version are required");
+        typeof pkg.name !== "string" || !pkg.name || !validVersion(pkg.version))
+      throw new CliError("Invalid package metadata: expected a name and an x.y.z version");
     if (options.command === "version") return { code: 0, stdout: `${pkg.version}\n`, stderr: "" };
     const release = { package: pkg.name, version: pkg.version };
     const skills = catalogue(root);
