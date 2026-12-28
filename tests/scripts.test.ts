@@ -273,6 +273,15 @@ test.concurrent.skipIf(!chrome)("shoot captures both themes and flags overflow, 
     <p style="width:300px">This sentence wraps across two lines and ends with the words after every walk.</p>`);
   const quiet = parsed(await node([script("dogfood", "shoot.mjs"), calm, "--widths", "390", "--themes", "light", "--out", resolve(temp, "calm"), "--json"]));
   expect(quiet.captures[0].strandedWords).toEqual([]);
+  // A closed <details> keeps its contents' size, so its paragraphs used to fill the list with lines that named no words.
+  const folded = resolve(temp, "folded.html");
+  const words = "lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua".split(" ");
+  const paragraphs = Array.from({ length: 14 }, (_, i) => `<p>${words.slice(0, 6 + i).join(" ")}</p>`).join("");
+  writeFileSync(folded, `<!doctype html><meta name="viewport" content="width=device-width"><style>body{margin:0;font:16px/1.5 sans-serif;width:300px}</style>
+    <details><summary>More</summary>${paragraphs}</details><details open><summary>Open</summary>${paragraphs}</details>`);
+  const { captures: [fold] } = parsed(await node([script("dogfood", "shoot.mjs"), folded, "--widths", "390", "--themes", "light", "--out", resolve(temp, "folded"), "--json"]));
+  expect(fold.strandedWords.length).toBeGreaterThan(0);
+  for (const line of fold.strandedWords) expect(line).toMatch(/…\w+ \w+ \w+ \(last line/);
   const dead = await node([script("dogfood", "shoot.mjs"), "127.0.0.1:9", "--widths", "390", "--themes", "light", "--out", resolve(temp, "dead")]);
   expect(dead.code).toBe(1);
   // macOS reports the refused connection in the capture; Linux runners can fail earlier, on stderr.

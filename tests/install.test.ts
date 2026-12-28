@@ -70,9 +70,17 @@ test("no arguments show help without installing anything", () => {
   const f = fixture();
   const result = runCLI([], f.runtime);
   expect(result.code).toBe(0);
-  expect(result.stdout).toContain("astack install");
+  expect(result.stdout).toContain("npx astack-skills@latest install --agent");
   expect(readdirSync(f.project)).toEqual([]);
   expect(readdirSync(f.home)).toEqual([]);
+});
+test("advice names a command that works without astack on the PATH", () => {
+  const f = fixture();
+  for (const args of [["instal"], ["install", "--agent", "claude", "--skill", "nope"], ["install", "--agent", "claude", "--skill", "Not a name"], ["install"]]) {
+    const { code, stderr } = runCLI(args, f.runtime);
+    expect({ args, code }).toEqual({ args, code: 2 });
+    expect(stderr).toContain("npx astack-skills@latest ");
+  }
 });
 test("list is read-only and exposes the packaged skill catalogue", () => {
   const f = fixture();

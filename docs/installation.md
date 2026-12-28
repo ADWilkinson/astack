@@ -92,6 +92,8 @@ Copy any folder from `skills/` into your client's skills directory. Keep each fo
 
 Each prints usage with `--help`. Run them from your project root, for example `node .claude/skills/ship/scripts/pr-state.mjs`.
 
+The ones that open Chrome keep its sandbox on, because the pages are often someone else's. Chrome will not start that way as root or in a container that forbids it. There, set `SHOOT_CHROME_FLAGS=--no-sandbox` for pages you trust.
+
 ## What the skills need from you
 
 They use whatever your agent already has: the repo, a shell, a browser, Slack, analytics, your hosting CLI. astack doesn't provide those or their credentials. When something is missing, the skill says what it couldn't check instead of pretending.

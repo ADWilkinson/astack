@@ -41,14 +41,16 @@ const skillName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const receiptName = ".astack-receipt.json";
 // The skills in every release from before receipts (0.5.0 to 0.15.1). Anything newer can be missing from a full install.
 const beforeReceipts = new Set(["astack", "context", "deslop", "discoverability", "dogfood", "instrument", "launch", "oneshot", "ship", "web-design", "web-graphics"]);
+// Most people run this through npx, so advice names the command they can paste.
+const npx = "npx astack-skills@latest";
 const help = `astack: install the standalone skill package
 
 Usage:
-  astack list [--json]
-  astack status --agent claude|codex|cursor|all [--scope SCOPE] [--skill NAME] [--json]
-  astack install --agent claude|codex|cursor|all [options]
-  astack update --agent claude|codex|cursor|all [--scope SCOPE] [--dry-run] [--force] [--json]
-  astack doctor [--strict] [--json]
+  ${npx} list [--json]
+  ${npx} status --agent claude|codex|cursor|all [--scope SCOPE] [--skill NAME] [--json]
+  ${npx} install --agent claude|codex|cursor|all [options]
+  ${npx} update --agent claude|codex|cursor|all [--scope SCOPE] [--dry-run] [--force] [--json]
+  ${npx} doctor [--strict] [--json]
 
 Options:
   --scope project|global   Destination scope (default: project)
@@ -79,7 +81,7 @@ function within(base: string, target: string): boolean {
 function info(path: string) { return lstatSync(path, { throwIfNoEntry: false }); }
 function validateName(name: unknown): asserts name is string {
   if (typeof name !== "string" || name.length > 64 || !skillName.test(name))
-    throw new CliError("Invalid skill name; use a published name from astack list", 2);
+    throw new CliError(`Invalid skill name; use a published name from ${npx} list`, 2);
 }
 function jsonFile(path: string): any {
   try { return JSON.parse(readFileSync(path, "utf8")); }
@@ -112,7 +114,7 @@ export function parseArguments(args: string[]): Options {
   if (args.length === 1 && args[0] === "--version") return { ...options, command: "version" };
   const command = args[0];
   if (command !== "list" && command !== "status" && command !== "install" && command !== "update" && command !== "doctor")
-    throw new CliError(`Unknown command: ${command}. Use astack --help`, 2);
+    throw new CliError(`Unknown command: ${command}. Run ${npx} --help`, 2);
   options.command = command;
   const take = (index: number, inline: string | undefined, flag: string): [string, number] => {
     const value = inline ?? args[index + 1];
@@ -155,7 +157,7 @@ export function parseArguments(args: string[]): Options {
   options.agents = [...new Set(options.agents)];
   options.skills = [...new Set(options.skills)];
   if (command !== "list" && command !== "doctor" && !options.agents.length)
-    throw new CliError(`Choose --agent claude, codex, cursor or all for astack ${command}`, 2);
+    throw new CliError(`Choose who to install for, such as ${npx} ${command} --agent all, or name claude, codex or cursor`, 2);
   return options;
 }
 
@@ -242,7 +244,7 @@ function packageSources(root: string, entries: Entry[], selected: string[]): Sou
   const available = new Set(entries.map(entry => entry.name));
   const names = selected.length ? selected : [...available];
   return names.map(name => {
-    if (!available.has(name)) throw new CliError(`Unknown skill: ${name}. Use astack list`, 2);
+    if (!available.has(name)) throw new CliError(`Unknown skill: ${name}. Run ${npx} list`, 2);
     const source = resolve(root, "skills", name);
     if (info(resolve(root, "skills"))?.isSymbolicLink() || !within(root, realpathSync(source)))
       throw new CliError("Package skill source escapes its installation");

@@ -1,7 +1,7 @@
 // What the browser scripts must not let through, and must not complain about. Every case here was a real
 // fault: a check that passed a broken page, failed a sound one, or never ended.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, resolve } from "node:path";
 import { inflateSync } from "node:zlib";
@@ -54,6 +54,19 @@ test("a browser script says what is wrong with CHROME_PATH", async () => {
   const r = await node([script("dogfood", "shoot.mjs"), file("plain.html", "<h1>Plain</h1>")], temp, { CHROME_PATH: temp });
   expect([r.code, r.err]).toEqual([1, `shoot: CHROME_PATH is not a browser binary: ${temp}\n`]);
 });
+
+test("Chrome keeps its sandbox unless the person running the script turns it off", async () => {
+  // Stands in for a container that forbids the sandbox: it records how it was called and refuses to start.
+  const browser = file("no-sandbox-here.sh", `#!/bin/sh\necho "$@" >> "$0.log"\necho "No usable sandbox!" >&2\nexit 1\n`);
+  chmodSync(browser, 0o755);
+  const page = file("plain.html", "<h1>Plain</h1>"), log = () => readFileSync(`${browser}.log`, "utf8");
+  const r = await node([script("dogfood", "shoot.mjs"), page], temp, { CHROME_PATH: browser, CI: "true", SHOOT_CHROME_FLAGS: "" });
+  expect(r.code).toBe(1);
+  expect(log()).not.toContain("--no-sandbox");
+  expect(r.err).toContain("set SHOOT_CHROME_FLAGS=--no-sandbox if you trust the pages");
+  await node([script("dogfood", "shoot.mjs"), page], temp, { CHROME_PATH: browser, SHOOT_CHROME_FLAGS: "--no-sandbox" });
+  expect(log()).toContain("--no-sandbox");
+}, 30000);
 
 test("fi prints help, and refuses options and palettes it does not know", async () => {
   const icons = resolve(root, "skills/web-graphics/kit/icons.ts");
