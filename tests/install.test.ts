@@ -543,6 +543,28 @@ test("an older package leaves copies from a later release alone until forced", (
   expect(readFileSync(resolve(parent, "ship/SKILL.md"), "utf8")).toBe("Older ship\n");
   expect(JSON.parse(readFileSync(resolve(parent, ".astack-receipt.json"), "utf8")).version).toBe("0.2.9");
 });
+test("an older release with identical bytes cannot lower the recorded skill version", () => {
+  const f = fixture();
+  const parent = resolve(f.project, ".claude/skills");
+  const setVersion = (version: string) => writeFileSync(resolve(f.pkg, "package.json"), JSON.stringify({ name: "astack-skills", version }));
+  const update = () => runCLI(["update", "--agent", "claude", "--json"], f.runtime);
+  newRelease(f);
+  expect(runCLI(["install", "--agent", "claude", "--skill", "ship"], f.runtime).code).toBe(0);
+
+  setVersion("0.1.0");
+  const identical = update();
+  expect(identical.code).toBe(0);
+  expect(JSON.parse(identical.stdout).actions).toContainEqual(expect.objectContaining({ skill: "ship", status: "current", action: "skip" }));
+  const receipt = JSON.parse(readFileSync(resolve(parent, ".astack-receipt.json"), "utf8"));
+
+  setVersion("0.2.0");
+  writeFileSync(resolve(f.pkg, "skills/ship/SKILL.md"), "Intermediate ship\n");
+  const different = update();
+  expect(different.code).toBe(1);
+  expect(JSON.parse(different.stdout).actions).toContainEqual(expect.objectContaining({ skill: "ship", status: "newer", action: "skip" }));
+  expect(readFileSync(resolve(parent, "ship/SKILL.md"), "utf8")).toBe("New ship\n");
+  expect(receipt.version).toBe("0.3.0");
+});
 test("a selected install from an older package cannot make update downgrade another skill", () => {
   const f = fixture();
   const parent = resolve(f.project, ".claude/skills");

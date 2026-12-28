@@ -499,7 +499,11 @@ function receiptPlan(installation: Installation, release: Release, plan: Plan[],
   if (!recorded.length) return [];
   // A selected install only observes its own folders. Preserve the release of every other hash.
   const versions: Record<string, string> = installation.receipt ? { ...receiptVersions(installation.receipt) } : {};
-  for (const item of recorded) versions[item.name] = release.version;
+  for (const item of recorded) {
+    // An older package can contain identical bytes. A no-op must not lower their recorded version.
+    if (item.action === "skip" && installation.newer?.has(item.name) && installation.receipt?.skills[item.name] === item.hash) continue;
+    versions[item.name] = release.version;
+  }
   const latest = Object.values(versions).reduce((a, b) => newerThan(b, a) ? b : a, release.version);
   const receipt: Receipt = {
     ...release,
