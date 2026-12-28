@@ -16,6 +16,8 @@ const BROWSERS = [
   "/opt/pw-browsers/chromium",
   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
 ];
+// The scripts open pages other people wrote, so the sandbox only comes off when the person running them says so.
+const NO_SANDBOX = "Chrome will not start with its sandbox here. Run as a user other than root, or set SHOOT_CHROME_FLAGS=--no-sandbox if you trust the pages";
 const START_MS = 30000, LOAD_MS = 20000, CALL_MS = 60000;
 
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -77,8 +79,6 @@ async function start(path, name, flags) {
     "--headless=new", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
     "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--mute-audio",
     "--disable-extensions", "--disable-background-networking", ...flags,
-    // CI runners and containers often forbid the namespaces Chrome's sandbox needs.
-    ...(process.env.CI || process.getuid?.() === 0 ? ["--no-sandbox"] : []),
     ...(process.env.SHOOT_CHROME_FLAGS ?? "").split(/\s+/).filter(Boolean),
     "about:blank",
   ], { env, stdio: ["ignore", "ignore", "pipe"], detached: !WINDOWS });
@@ -113,7 +113,7 @@ async function start(path, name, flags) {
       }, 50);
       const timer = setTimeout(() => done(fail, new Error("Chrome did not expose a DevTools port")), START_MS);
       chrome.once("error", e => done(fail, new Error(`Could not start ${path}: ${e.message}`)));
-      chrome.once("exit", code => done(fail, new Error(`Chrome exited (${code})${stderr.trim() ? `: ${stderr.trim().split("\n").slice(-3).join(" | ")}` : ""}`)));
+      chrome.once("exit", code => done(fail, new Error(`Chrome exited (${code})${stderr.trim() ? `: ${stderr.trim().split("\n").slice(-3).join(" | ")}` : ""}${/sandbox/i.test(stderr) ? `. ${NO_SANDBOX}` : ""}`)));
     });
     return { close, page: () => openTab(port) };
   } catch (e) { await close(); throw e; }

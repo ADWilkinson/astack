@@ -38,8 +38,9 @@ Options:
                        which is not a pass. Settled shots are named with -settled.
   --json               Print a JSON manifest instead of text
 
-Set SHOOT_CHROME_FLAGS for extra browser flags. --no-sandbox is added
-automatically when CI is set or when running as root.
+Set SHOOT_CHROME_FLAGS for extra browser flags. Chrome keeps its sandbox on.
+As root, or in a container that forbids it, Chrome will not start: run as
+another user, or set SHOOT_CHROME_FLAGS=--no-sandbox for pages you trust.
 
 Also reports, per capture: horizontal overflow, elements wider than the
 viewport, stranded words in wrapped text, tap targets under 44px and
@@ -193,7 +194,8 @@ async function capture(cdp, o, width, theme) {
     }
     const label = el => (el.innerText || el.getAttribute("aria-label") || el.tagName).trim().replace(/\\s+/g, " ").slice(0, 50);
     const visible = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el);
-      return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0; };
+      // checkVisibility() is false inside a closed <details>, whose contents still have a size.
+      return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && Number(s.opacity) > 0 && el.checkVisibility(); };
     // Stranded words: a multi-line block whose last line holds one word or < 30% of the widest line.
     const stranded = [];
     for (const el of document.querySelectorAll("h1,h2,h3,h4,p,li,button,a,figcaption,blockquote,dd,td,th,label")) {
