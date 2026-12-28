@@ -116,7 +116,7 @@ const INSPECT = (card, tokens) => `(() => {
     return unpainted.get(el);
   };
   const visible = el => { const r = el.getBoundingClientRect(), s = getComputedStyle(el);
-    return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && s.display !== "none" && !hidden(el); };
+    return r.width > 1 && r.height > 1 && s.visibility !== "hidden" && el.checkVisibility() && !hidden(el); };
   const name = el => el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") +
     (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\\s+/).slice(0, 2).join(".") : "");
   const text = [], clipped = [], truncated = [], cropped = [], paints = [];

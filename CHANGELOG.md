@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.18.2
+
+Fixes from using astack as a newcomer.
+
+- The installer's advice names a command you can paste. After `npx astack-skills@latest install --skill nope` it said "Use astack list", and most people who run it that way have no `astack` command. Its help and errors now give the `npx` line.
+- `shoot` leaves out text inside a closed `<details>`. Those paragraphs have a size but no visible words, so they came out as `stranded words: p: … (last line 29%)`. The list stops at eight, and on one real page seven of the eight were these, so faults a reader could see were pushed off the end. `render-gate` and `taste` skip the same hidden text. A `render-gate --expect` line that sits in a closed section used to pass and now fails, because nobody can see it.
+- The scripts that open a browser keep Chrome's sandbox on. They used to turn it off without saying so when `CI` was set or when run as root, although the pages they open are often someone else's. If you run them as root, or in a container that forbids the sandbox, set `SHOOT_CHROME_FLAGS=--no-sandbox` for pages you trust. Chrome will not start there without it, and the error now says so.
+
 ## 0.18.1
 
 `web-design` corrects its rule for dismissing a sheet, card or toast with a flick. The old formula ignored direction and averaged the whole drag, so a flick back to cancel could dismiss, and a slow drag that ended in a flick could be ignored. The rule now takes the speed and direction of the last move, counts a finger that stopped before lifting as still, and returns to rest when the browser cancels the gesture. From Emil Kowalski's fixes for [drag speed](https://github.com/emilkowalski/skills/commit/4c6dc52d859877d0e5db3897205ba70f4521483f), [the last move](https://github.com/emilkowalski/skills/commit/eb6314c1d9843e030db9bf23ce69b6185baaa3e4) and [cancelled gestures](https://github.com/emilkowalski/skills/commit/2438e23603a7dd34d4e5740f905abcbe23145fd4). The 0.11px/ms cutoff for a flick out is unchanged and matches the last-move commit. The drag-speed commit supplies the 0.2px/ms for a flick back; its own Motion sheet example asks for 0.5px/ms to dismiss, which the rule does not adopt. In 18 synthetic swipes, three handlers written from the old text each got 14 right, dismissing on every flick back, and three from the new text got all 18: a small sample, on one model.

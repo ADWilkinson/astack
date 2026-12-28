@@ -125,7 +125,7 @@ function digestPage(top, painted, rgba) {
   let textChars = 0;
   for (const el of document.querySelectorAll("body *")) {
     const s = getComputedStyle(el);
-    if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) === 0) continue;
+    if (!el.checkVisibility() || s.visibility === "hidden" || Number(s.opacity) === 0) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1) continue;
     const area = Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom + scrollY, docH) - Math.max(r.top + scrollY, 0));
