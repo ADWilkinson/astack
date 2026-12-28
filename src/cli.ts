@@ -17,9 +17,9 @@ type File = { path: string; data: Buffer; mode: number };
 type Tree = { files: File[]; directories: string[] };
 type Source = { name: string; tree: Tree; hash: string };
 type Release = { package: string; version: string };
-type Receipt = Release & { time: string; selection: "all" | string[]; skills: Record<string, string> };
+type Receipt = Release & { time: string; selection: "all" | string[]; skills: Record<string, string>; versions?: Record<string, string> };
 type Destination = { agent: Agent; base: string; folder: string };
-type Installation = Destination & { linked: boolean; receipt?: Receipt; contents?: string; newer?: boolean };
+type Installation = Destination & { linked: boolean; receipt?: Receipt; contents?: string; newer?: Set<string> };
 type Status = "current" | "upgrade" | "newer" | "modified" | "missing" | "linked";
 type Skill = Source & { agent: Agent; base: string; target: string; status: Status; existing?: ReturnType<typeof info>; installedHash?: string };
 export type Options = {
@@ -297,6 +297,17 @@ function newerThan(version: string, other: string): boolean {
   const at = a && b ? a.findIndex((part, index) => part !== b[index]) : -1;
   return at >= 0 && a![at]! > b![at]!;
 }
+// Single-release receipts, including those from older clients, have one version for all recorded hashes.
+function receiptVersions(receipt: Receipt): Record<string, string> {
+  return receipt.versions ?? Object.fromEntries(Object.keys(receipt.skills).map(name => [name, receipt.version]));
+}
+function validVersions({ skills, versions }: Receipt): boolean {
+  if (versions === undefined) return true;
+  return !!versions && typeof versions === "object" && !Array.isArray(versions) &&
+    Object.keys(versions).length === Object.keys(skills).length &&
+    Object.entries(versions).every(([name, version]) =>
+      Object.hasOwn(skills, name) && typeof version === "string" && /^\d+\.\d+\.\d+$/.test(version));
+}
 function readInstallation(destination: Destination, release: Release, allowLinked: boolean): Installation {
   const { base, folder } = destination;
   try { assertSafePath(base, folder); }
@@ -316,10 +327,13 @@ function readInstallation(destination: Destination, release: Release, allowLinke
           !receipt.selection.every(name => typeof name === "string" && name.length <= 64 && skillName.test(name)))) ||
         !receipt.skills || typeof receipt.skills !== "object" || Array.isArray(receipt.skills) ||
         Object.entries(receipt.skills).some(([name, hash]) =>
-          name.length > 64 || !skillName.test(name) || typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)))
+          name.length > 64 || !skillName.test(name) || typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)) ||
+        !validVersions(receipt))
       throw new Error();
   } catch { throw new CliError(`Invalid astack receipt: ${path}. Delete that file and run the command again; it only records what was installed`); }
-  return { ...destination, linked: false, receipt, contents, newer: newerThan(receipt.version, release.version) };
+  const newer = new Set(Object.entries(receiptVersions(receipt))
+    .filter(([, version]) => newerThan(version, release.version)).map(([name]) => name));
+  return { ...destination, linked: false, receipt, contents, newer };
 }
 type History = Record<string, string[]>;
 // Tree hashes of every skill as published in earlier releases. A copy with no
@@ -348,8 +362,8 @@ function inspectSkill(installation: Installation, source: Source, history: Histo
   if (existing.isSymbolicLink()) return { ...skill, status: "linked" };
   const hashes = existing.isDirectory() ? installedHashes(target, source.tree) : [];
   const status = hashes.includes(source.hash) ? "current"
-    : hashes.some(hash => history[source.name]?.includes(hash)) ? "upgrade"
-    : hashes.some(hash => hash === receipt?.skills[source.name]) ? (installation.newer ? "newer" : "upgrade") : "modified";
+    : hashes.some(hash => hash === receipt?.skills[source.name]) ? (installation.newer?.has(source.name) ? "newer" : "upgrade")
+    : hashes.some(hash => history[source.name]?.includes(hash)) ? "upgrade" : "modified";
   return { ...skill, status, existing, installedHash: hashes[0] };
 }
 function replaceReceipt(base: string, path: string, before: string | undefined, after: string | undefined): void {
@@ -483,11 +497,14 @@ function applyPlan(plan: Plan[], receipts: ReceiptChange[]): void {
 function receiptPlan(installation: Installation, release: Release, plan: Plan[], selection?: Receipt["selection"]): ReceiptChange[] {
   const recorded = plan.filter(item => item.action !== "skip" || item.status === "current");
   if (!recorded.length) return [];
-  // Skills from a later release stay, so the receipt keeps saying which release that was.
-  const kept = plan.some(item => item.status === "newer" && item.action === "skip") ? installation.receipt!.version : release.version;
+  // A selected install only observes its own folders. Preserve the release of every other hash.
+  const versions: Record<string, string> = installation.receipt ? { ...receiptVersions(installation.receipt) } : {};
+  for (const item of recorded) versions[item.name] = release.version;
+  const latest = Object.values(versions).reduce((a, b) => newerThan(b, a) ? b : a, release.version);
   const receipt: Receipt = {
     ...release,
-    version: kept,
+    version: latest,
+    ...(Object.values(versions).some(version => version !== latest) ? { versions } : {}),
     time: new Date().toISOString(),
     selection: selection ?? installation.receipt?.selection ?? recorded.map(item => item.name),
     skills: { ...installation.receipt?.skills, ...Object.fromEntries(recorded.map(item => [item.name, item.hash])) },

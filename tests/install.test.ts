@@ -543,6 +543,53 @@ test("an older package leaves copies from a later release alone until forced", (
   expect(readFileSync(resolve(parent, "ship/SKILL.md"), "utf8")).toBe("Older ship\n");
   expect(JSON.parse(readFileSync(resolve(parent, ".astack-receipt.json"), "utf8")).version).toBe("0.2.9");
 });
+test("a selected install from an older package cannot make update downgrade another skill", () => {
+  const f = fixture();
+  const parent = resolve(f.project, ".claude/skills");
+  const setVersion = (version: string) => writeFileSync(resolve(f.pkg, "package.json"), JSON.stringify({ name: "astack-skills", version }));
+  newRelease(f);
+  expect(runCLI(["install", "--agent", "claude", "--skill", "ship"], f.runtime).code).toBe(0);
+  setVersion("0.2.0");
+  writeFileSync(resolve(f.pkg, "skills/ship/SKILL.md"), "Older ship\n");
+  expect(runCLI(["install", "--agent", "claude", "--skill", "astack"], f.runtime).code).toBe(0);
+  const receipt = () => JSON.parse(readFileSync(resolve(parent, ".astack-receipt.json"), "utf8"));
+  expect(receipt()).toMatchObject({ version: "0.3.0", versions: { ship: "0.3.0", astack: "0.2.0" } });
+
+  // The later release reused an earlier ship. Its receipt still takes precedence over history.
+  writeFileSync(resolve(f.pkg, "release-history.json"), JSON.stringify({ skills: { ship: [receipt().skills.ship] } }));
+  setVersion("0.2.1");
+  writeFileSync(resolve(f.pkg, "skills/astack/SKILL.md"), "Updated astack\n");
+  const update = () => runCLI(["update", "--agent", "claude", "--json"], f.runtime);
+  const mixed = update();
+  expect(mixed.code).toBe(1);
+  expect(JSON.parse(mixed.stdout).actions).toMatchObject([
+    { skill: "astack", status: "upgrade", action: "replace" },
+    { skill: "ship", status: "newer", action: "skip" },
+  ]);
+  expect(readFileSync(resolve(parent, "astack/SKILL.md"), "utf8")).toBe("Updated astack\n");
+  expect(update().code).toBe(1);
+  expect(readFileSync(resolve(parent, "ship/SKILL.md"), "utf8")).toBe("New ship\n");
+  expect(runCLI(["update", "--agent", "claude", "--force"], f.runtime).code).toBe(0);
+  expect(readFileSync(resolve(parent, "ship/SKILL.md"), "utf8")).toBe("Older ship\n");
+  expect(receipt().version).toBe("0.2.1");
+  expect(receipt().versions).toBeUndefined();
+});
+test("a malformed version map stops an update before any writes", () => {
+  const f = fixture();
+  const parent = resolve(f.project, ".claude/skills");
+  expect(runCLI(["install", "--agent", "claude", "--skill", "ship"], f.runtime).code).toBe(0);
+  const path = resolve(parent, ".astack-receipt.json");
+  const receipt = JSON.parse(readFileSync(path, "utf8"));
+  const installed = readFileSync(resolve(parent, "ship/SKILL.md"), "utf8");
+  newRelease(f);
+  for (const versions of [null, [], {}, { astack: "0.2.0" }, { ship: "broken" }]) {
+    writeFileSync(path, JSON.stringify({ ...receipt, versions }));
+    const result = runCLI(["update", "--agent", "claude"], f.runtime);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("Invalid astack receipt");
+    expect(readFileSync(resolve(parent, "ship/SKILL.md"), "utf8")).toBe(installed);
+  }
+});
 test("opening a skill folder in Finder does not count as an edit", () => {
   const f = fixture();
   expect(runCLI(["install", "--agent", "claude"], f.runtime).code).toBe(0);
