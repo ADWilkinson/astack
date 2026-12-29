@@ -48,6 +48,16 @@ function newRelease(f: ReturnType<typeof fixture>, names = ["ship"]): void {
   writeFileSync(resolve(f.pkg, "package.json"), JSON.stringify({ name: "astack-skills", version: "0.3.0", type: "module" }));
   for (const name of names) writeFileSync(resolve(f.pkg, "skills", name, "SKILL.md"), `New ${name}\n`);
 }
+const priorTime = "2001-01-01T00:00:00.000Z";
+function receiptState(path: string) {
+  const { ino, mtimeMs } = statSync(path);
+  return { ino, mtimeMs, contents: readFileSync(path, "utf8") };
+}
+function markReceipt(path: string) {
+  // Make even a same-millisecond rewrite visible, including changes to formatting.
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), time: priorTime }));
+  return receiptState(path);
+}
 function failurePreload(f: ReturnType<typeof fixture>, beforeFailure = ""): string {
   const path = resolve(f.root, "synthetic-failure.mjs");
   writeFileSync(path, `import fs from "node:fs";
@@ -131,10 +141,13 @@ test("an identical installed skill is skipped rather than rewritten", () => {
   expect(runCLI(args, f.runtime).code).toBe(0);
   const file = resolve(f.project, ".claude/skills/ship/SKILL.md");
   const inode = statSync(file).ino;
+  const path = resolve(f.project, ".claude/skills/.astack-receipt.json");
+  const before = markReceipt(path);
   const result = runCLI(args, f.runtime);
   expect(result.code).toBe(0);
   expect(JSON.parse(result.stdout).actions[0].action).toBe("skip");
   expect(statSync(file).ino).toBe(inode);
+  expect(receiptState(path)).toEqual(before);
 });
 test("conflicts are found before another selected skill is installed", () => {
   const f = fixture();
@@ -550,6 +563,71 @@ test("an older package leaves copies from a later release alone until forced", (
   expect(runCLI(["update", "--agent", "claude", "--force"], f.runtime).code).toBe(0);
   expect(readFileSync(resolve(parent, "ship/SKILL.md"), "utf8")).toBe("Older ship\n");
   expect(JSON.parse(readFileSync(resolve(parent, ".astack-receipt.json"), "utf8")).version).toBe("0.2.9");
+});
+test("a blocked rollback and repeated installs preserve mixed receipts across agents", () => {
+  const f = fixture();
+  const run = (...args: string[]) => runCLI([...args, "--agent", "all,cursor", "--scope", "project", "--json"], f.runtime);
+  const paths = [".claude", ".agents", ".cursor"].map(agent => resolve(f.project, agent, "skills/.astack-receipt.json"));
+  const ship = resolve(f.pkg, "skills/ship/SKILL.md");
+  const olderShip = readFileSync(ship, "utf8");
+  newRelease(f);
+  expect(run("install", "--skill", "ship,astack").code).toBe(0);
+  const initial = paths.map(markReceipt);
+
+  writeFileSync(resolve(f.pkg, "package.json"), JSON.stringify({ name: "astack-skills", version: "0.2.0" }));
+  writeFileSync(ship, olderShip);
+  const blocked = run("update");
+  expect(blocked.code).toBe(1);
+  expect(JSON.parse(blocked.stdout).summary).toEqual({ install: 0, replace: 0, skip: 6, blocked: 3 });
+  expect(paths.map(receiptState)).toEqual(initial);
+
+  const rollback = run("update", "--force");
+  expect(rollback.code).toBe(0);
+  expect(JSON.parse(rollback.stdout).summary).toEqual({ install: 0, replace: 3, skip: 3, blocked: 0 });
+  for (const path of paths) {
+    const receipt = JSON.parse(readFileSync(path, "utf8"));
+    expect(receipt.time).not.toBe(priorTime);
+    expect(receipt).toMatchObject({ version: "0.3.0", versions: { ship: "0.2.0", astack: "0.3.0" } });
+    expect(readFileSync(resolve(dirname(path), "ship/SKILL.md"), "utf8")).toBe(olderShip);
+  }
+  const mixed = paths.map(markReceipt);
+  for (const args of [["install", "--skill", "ship,astack"], ["install", "--skill", "astack,ship"], ["update"], ["update", "--force"]]) {
+    expect(run(...args).code).toBe(0);
+    expect(paths.map(receiptState)).toEqual(mixed);
+  }
+});
+test("a repair refreshes only the affected agent's receipt even when the recorded hash is unchanged", () => {
+  const f = fixture();
+  expect(runCLI(["install", "--agent", "all"], f.runtime).code).toBe(0);
+  const claude = resolve(f.project, ".claude/skills/.astack-receipt.json");
+  const codex = resolve(f.project, ".agents/skills/.astack-receipt.json");
+  const before = markReceipt(claude);
+  const untouched = markReceipt(codex);
+  const file = resolve(f.project, ".claude/skills/ship/SKILL.md");
+  writeFileSync(file, "Local edits\n");
+  expect(runCLI(["update", "--force", "--agent", "all"], f.runtime).code).toBe(0);
+  expect(readFileSync(file, "utf8")).toBe(readFileSync(resolve(f.pkg, "skills/ship/SKILL.md"), "utf8"));
+  const repaired = JSON.parse(readFileSync(claude, "utf8"));
+  expect(repaired.time).not.toBe(priorTime);
+  expect(repaired.skills).toEqual(JSON.parse(before.contents).skills);
+  expect(receiptState(codex)).toEqual(untouched);
+});
+test("matching folders still record a new release or a change to the full selection", () => {
+  const f = fixture();
+  const run = (...args: string[]) => runCLI([...args, "--agent", "claude", "--json"], f.runtime);
+  const path = resolve(f.project, ".claude/skills/.astack-receipt.json");
+  expect(run("install", "--skill", "ship,astack").code).toBe(0);
+  markReceipt(path);
+  newRelease(f, []);
+  expect(JSON.parse(run("update").stdout).summary.skip).toBe(2);
+  const upgraded = JSON.parse(readFileSync(path, "utf8"));
+  expect(upgraded.time).not.toBe(priorTime);
+  expect(upgraded.version).toBe("0.3.0");
+  markReceipt(path);
+  expect(run("install").code).toBe(0);
+  const full = JSON.parse(readFileSync(path, "utf8"));
+  expect(full.time).not.toBe(priorTime);
+  expect(full.selection).toBe("all");
 });
 test("an older release with identical bytes cannot lower the recorded skill version", () => {
   const f = fixture();

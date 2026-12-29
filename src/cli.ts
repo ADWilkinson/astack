@@ -501,24 +501,36 @@ function applyPlan(plan: Plan[], receipts: ReceiptChange[]): void {
   }
 }
 
+function sameSelection(a: Receipt["selection"], b: Receipt["selection"]): boolean {
+  if (a === "all" || b === "all") return a === b;
+  const names = new Set(a);
+  return names.size === new Set(b).size && b.every(name => names.has(name));
+}
 function receiptPlan(installation: Installation, release: Release, plan: Plan[], selection?: Receipt["selection"]): ReceiptChange[] {
   const recorded = plan.filter(item => item.action !== "skip" || item.status === "current");
   if (!recorded.length) return [];
+  const previous = installation.receipt;
+  const selected = selection ?? previous?.selection ?? recorded.map(item => item.name);
+  let changed = !previous || !sameSelection(previous.selection, selected);
   // A selected install only observes its own folders. Preserve the release of every other hash.
-  const versions: Record<string, string> = installation.receipt ? { ...receiptVersions(installation.receipt) } : {};
+  const versions: Record<string, string> = previous ? { ...receiptVersions(previous) } : {};
   for (const item of recorded) {
     // An older package can contain identical bytes. A no-op must not lower their recorded version.
-    if (item.action === "skip" && installation.newer?.has(item.name) && installation.receipt?.skills[item.name] === item.hash) continue;
+    const sameHash = previous?.skills[item.name] === item.hash;
+    if (item.action === "skip" && sameHash && installation.newer?.has(item.name)) continue;
+    // A repair refreshes the receipt even when it restores the recorded hash.
+    if (item.action !== "skip" || !sameHash || versions[item.name] !== release.version) changed = true;
     versions[item.name] = release.version;
   }
+  if (!changed) return [];
   const latest = Object.values(versions).reduce((a, b) => newerThan(b, a) ? b : a, release.version);
   const receipt: Receipt = {
     ...release,
     version: latest,
     ...(Object.values(versions).some(version => version !== latest) ? { versions } : {}),
     time: new Date().toISOString(),
-    selection: selection ?? installation.receipt?.selection ?? recorded.map(item => item.name),
-    skills: { ...installation.receipt?.skills, ...Object.fromEntries(recorded.map(item => [item.name, item.hash])) },
+    selection: selected,
+    skills: { ...previous?.skills, ...Object.fromEntries(recorded.map(item => [item.name, item.hash])) },
   };
   return [{ base: installation.base, path: resolve(installation.folder, receiptName),
     before: installation.contents, after: `${JSON.stringify(receipt, null, 2)}\n` }];
